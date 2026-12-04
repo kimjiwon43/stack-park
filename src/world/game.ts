@@ -26,7 +26,7 @@ import type { Intent } from '../systems/intent';
 import { nearestInteractable, type Interactable } from '../systems/interact';
 import { createLight, stepLight, targetLight, type Light } from '../systems/lighting';
 import { approachAngle, clamp, facingYaw, lerp, screenToWorld, wrapAngle } from '../systems/mathx';
-import { createParade, paradeLabel, paradeMembers, tickParade, type Parade, type ParadeMember } from '../systems/parade';
+import { createParade, paradeLabel, paradeMembers, paradeShowing, tickParade, type Parade, type ParadeMember } from '../systems/parade';
 import { tickRemotes, type RemotePlayer } from '../systems/online';
 import { createParticles, pop, spawn, tickParticles, type ParticlePool, type PopId } from '../systems/particles';
 import { createFireworks, queueFinale, tickFireworks, type FireworkShow } from '../systems/fireworks';
@@ -47,6 +47,7 @@ export type GameEvent =
   | { readonly type: 'phase'; readonly phase: Phase }
   | { readonly type: 'paradeStart'; readonly theme: ParadeTheme; readonly label: string }
   | { readonly type: 'paradeEnd' }
+  | { readonly type: 'paradeShow' }
   | { readonly type: 'fireworkLaunch' | 'fireworkBurst' }
   | { readonly type: 'board' | 'seated' | 'alight' | 'landed'; readonly ride: RideKind; readonly x: number; readonly y: number }
   | { readonly type: 'stand'; readonly stand: StandKind; readonly x: number; readonly y: number }
@@ -203,6 +204,8 @@ export interface Game {
   overview: boolean;
   confettiT: number;
   noteT: number;
+  /** 공연 중 별 입자 타이머 */
+  showPopT: number;
   fireflyT: number;
   /** 마지막으로 탄 놀이기구(하차 이벤트용) */
   lastRide: RideKind;
@@ -296,6 +299,7 @@ export function createGame(): Game {
     overview: false,
     confettiT: 0,
     noteT: 0,
+    showPopT: 0,
     fireflyT: 0,
     lastRide: 'carousel',
     fireworks: createFireworks(),
@@ -1100,11 +1104,18 @@ function updateVehicles(g: Game): void {
 function updateParade(g: Game, dt: number): void {
   const ev = tickParade(g.parade, dt, g.cycle.phase);
   const theme = g.parade.theme;
+  const showing = paradeShowing(g.parade);
   if (ev === 'start' && theme) {
     g.paradeSeen.clear();
     g.events.push({ type: 'paradeStart', theme, label: paradeLabel(theme) });
     // 불꽃 축제: 퍼레이드 출발과 피날레에 불꽃을 쏜다
     queueFinale(g.fireworks, BALANCE.parade.startShells);
+  }
+  if (ev === 'show') {
+    // 길 한가운데에서 멈춰 인사·서커스 공연: 알림 + 불곷 + 색종이
+    g.events.push({ type: 'paradeShow' });
+    queueFinale(g.fireworks, BALANCE.parade.showShells);
+    for (const m of g.paradeMembers) emitPop(g, 'confetti', PALETTE.parade[theme ?? 'candy'], m.x, m.y, 0);
   }
   if (ev === 'end') {
     g.events.push({ type: 'paradeEnd' });
@@ -1121,6 +1132,15 @@ function updateParade(g: Game, dt: number): void {
   const doNote = g.noteT <= 0;
   if (doConfetti) g.confettiT = BALANCE.parade.confettiEverySec;
   if (doNote) g.noteT = BALANCE.parade.noteEverySec;
+  // 공연 중에는 멈춰 선 채로 별·하트를 터뜨리며 인사한다
+  if (showing) {
+    g.showPopT -= dt;
+    if (g.showPopT <= 0) {
+      g.showPopT = BALANCE.parade.showPopEverySec;
+      const m = g.rng.pick(g.paradeMembers);
+      if (m) emitPop(g, m.kind === 'mascot' ? 'heart' : 'star', m.kind === 'mascot' ? PALETTE.fxHeart : PALETTE.fxStar, m.x, m.y, 0);
+    }
+  }
   for (const m of g.paradeMembers) {
     if (!g.paradeSeen.has(m.index)) {
       g.paradeSeen.add(m.index);

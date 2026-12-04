@@ -225,13 +225,15 @@ export function createHud(): Hud {
       }
     },
     onEvent(e) {
-      if (e.type !== 'paradeStart' && e.type !== 'pet' && e.type !== 'feed') return;
+      if (e.type !== 'paradeStart' && e.type !== 'paradeShow' && e.type !== 'pet' && e.type !== 'feed') return;
       banner.textContent =
         e.type === 'pet'
           ? `🐾 ${e.animal}와(과) 놀았어요!`
           : e.type === 'feed'
             ? `🥕 ${e.animal}에게 먹이를 줬어요! (남은 먹이 ${e.left})`
-            : `✨ ${e.label} 시작! ✨`;
+            : e.type === 'paradeShow'
+              ? '🎪 퍼레이드 공연 — 서커스 & 공주님 인사 👑'
+              : `✨ ${e.label} 시작! ✨`;
       banner.hidden = false;
       banner.classList.remove('show');
       void banner.offsetWidth; // 애니메이션 재시작

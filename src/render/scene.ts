@@ -2,6 +2,7 @@
 import { BALANCE, MATH } from '../config/balance';
 import { MODELS, type ModelId } from '../models';
 import { facingYaw } from '../systems/mathx';
+import { paradeShowing } from '../systems/parade';
 import type { AnimState } from '../world/anim';
 import { playerScale, type Game } from '../world/game';
 import { PARK } from '../world/layout';
@@ -138,6 +139,8 @@ export function collectItems(g: Game, list: ItemList): void {
     }
   }
 
+  // 공연 중에는 길에 서서 더 크게 팔짝이며 인사한다
+  const showBounce = paradeShowing(g.parade) ? BALANCE.parade.showBounceGain : 1;
   for (const m of g.paradeMembers) {
     const phase = t * BALANCE.parade.bounceRate + m.index;
     const base = facingYaw(m.dx, m.dy);
@@ -146,14 +149,14 @@ export function collectItems(g: Game, list: ItemList): void {
       const it = list.push(m.model, m.x, m.y, base);
       it.anim = 'walk';
       it.animT = t + m.index;
-      it.lift = Math.abs(Math.sin(phase)) * BALANCE.parade.mascotBounce;
+      it.lift = Math.abs(Math.sin(phase)) * BALANCE.parade.mascotBounce * showBounce;
       walkMotion(it, phase, m.dx, m.dy);
       it.sxy *= pop;
       it.sz *= pop;
     } else {
       const it = list.push(m.model, m.x, m.y, base + Math.sin(t * BALANCE.parade.swayRate + m.index) * BALANCE.parade.floatSway);
       it.animT = t;
-      it.lift = Math.abs(Math.sin(phase)) * BALANCE.parade.floatBounce;
+      it.lift = Math.abs(Math.sin(phase)) * BALANCE.parade.floatBounce * showBounce;
       breathe(it, t, m.index);
       it.sxy *= pop;
       it.sz *= pop;

@@ -17,6 +17,12 @@ export interface Parade {
   head: number;
   /** idle 일 때 다음 시작까지 남은 초 */
   waitSec: number;
+  /** 길 한가운데에서 공연 중인지 */
+  showing: boolean;
+  /** 공연 남은 초 */
+  showT: number;
+  /** 이번 퍼레이드에서 공연을 이미 했는지 */
+  showDone: boolean;
   /** 지금 도는 테마(활성일 때만) */
   theme: ParadeTheme | null;
   /** 다음에 출발할 테마 */
@@ -45,7 +51,7 @@ export interface ParadeMember {
   pop: number;
 }
 
-export type ParadeEvent = 'start' | 'end';
+export type ParadeEvent = 'start' | 'show' | 'end';
 
 const THEMES = BALANCE.parade.themes;
 /** 밤마다 번갈아 도는 테마 순서 */
@@ -66,6 +72,9 @@ export function createParade(path: PathLine): Parade {
     state: 'idle',
     head: 0,
     waitSec: 0,
+    showing: false,
+    showT: 0,
+    showDone: false,
     theme: null,
     pending: null,
     phase: 'day',
@@ -118,8 +127,24 @@ export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent 
     p.state = 'active';
     p.head = 0;
     p.pending = null;
+    p.showing = false;
+    p.showT = 0;
+    p.showDone = false;
     p.cycle += 1;
     return 'start';
+  }
+
+  // 길 중간에서 멈춰 인사·서커스 공연을 하고 다시 출발한다
+  if (p.showing) {
+    p.showT -= dtSec;
+    if (p.showT <= 0) p.showing = false;
+    return null;
+  }
+  if (!p.showDone && p.head >= p.path.length * BALANCE.parade.showAt) {
+    p.showing = true;
+    p.showT = BALANCE.parade.showSec;
+    p.showDone = true;
+    return 'show';
   }
 
   p.head += BALANCE.parade.speed * dtSec;
@@ -134,6 +159,9 @@ export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent 
   }
   return null;
 }
+
+/** 공연(인사·서커스) 중인지 */
+export const paradeShowing = (p: Parade): boolean => p.showing;
 
 /** 지금 길 위에 있는 멤버들(활성이 아니면 빈 배열) */
 export function paradeMembers(p: Parade): ParadeMember[] {

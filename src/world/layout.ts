@@ -73,6 +73,9 @@ export function buildPark(): Park {
   /** 레일·물길에 너무 가까운지(소품이 선로를 가리지 않게) */
   const nearTrack = (x: number, y: number, pad: number): boolean =>
     TRACK_IDS.some((id) => distToPolyline(x, y, tracks[id].path.pts) < TRACKS[id].width * MATH.half + LAYOUT.scatter.trackClear + pad);
+  /** 퍼레이드가 지나갈 길(꽃차 폭 이상)인지 — 이 안에는 소품을 두지 않는다 */
+  const nearParade = (x: number, y: number, pad: number): boolean =>
+    distToPolyline(x, y, LAYOUT.paradePath) < BALANCE.parade.clearPad + pad;
 
   // 롤러코스터 레일·지지 기둥: 트랙을 따라 조각을 이어 붙인다
   const rail: TrackSample = { x: 0, y: 0, dx: 0, dy: 1, lift: 0 };
@@ -154,6 +157,7 @@ export function buildPark(): Park {
     }
     for (const q of queueZones) if (Math.hypot(x - q.x, y - q.y) < q.r + pad) return true;
     if (nearTrack(x, y, pad)) return true;
+    if (nearParade(x, y, pad)) return true;
     return false;
   };
   lampPts.forEach((p, i) => {
@@ -170,6 +174,7 @@ export function buildPark(): Park {
     for (const p of LAYOUT.ponds) if (Math.hypot(x - p.x, y - p.y) < p.r + extra) return false;
     for (const q of queueZones) if (Math.hypot(x - q.x, y - q.y) < q.r + extra) return false;
     if (nearTrack(x, y, extra)) return false;
+    if (nearParade(x, y, extra)) return false;
     for (const o of objects) {
       const def = MODELS[o.model].frames[0];
       if (!def) continue;
@@ -207,6 +212,7 @@ export function buildPark(): Park {
     for (const p of LAYOUT.ponds) if (Math.hypot(x - p.x, y - p.y) < p.r + gap) return false;
     for (const q of queueZones) if (Math.hypot(x - q.x, y - q.y) < q.r + gap) return false;
     if (nearTrack(x, y, gap)) return false;
+    if (nearParade(x, y, gap)) return false;
     for (const o of objects) {
       if (o.id.startsWith('fence')) continue;
       const def = MODELS[o.model].frames[0];
@@ -283,6 +289,15 @@ export function buildPark(): Park {
     outer(f.x0 - sc.outerDist, y);
     outer(f.x1 + sc.outerDist, y);
   }
+
+  // 퍼레이드가 지나갈 길에 서 있는 장식 소품(벤치·화분·등)은 걷어낸다.
+  // 놀이기구·상호작용되는 설비는 옮기지 않는다(길이 그쪽을 피해 간다).
+  const rideIds = new Set<ModelId>(RIDES.map((r) => r.model));
+  const inLane = (ob: PlacedObject): boolean =>
+    !rideIds.has(ob.model) && !ob.interact && distToPolyline(ob.x, ob.y, LAYOUT.paradePath) < BALANCE.parade.clearPad;
+  const kept = objects.filter((ob) => !inLane(ob));
+  objects.length = 0;
+  objects.push(...kept);
 
   const colliders: Circle[] = [...LAYOUT.blockers];
   const interactables: Interactable[] = [];

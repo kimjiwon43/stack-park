@@ -18,7 +18,7 @@ const run = (p: Parade, sec: number, phase: 'day' | 'dusk' | 'night', dt = 0.05)
 /** 밤 한 번(출발 → 한 바퀴 완주)을 통과시킨다 */
 const night = (p: Parade, theme: ParadeTheme): string[] => {
   const events = run(p, BALANCE.parade.themes[theme].delaySec + 1, 'night');
-  events.push(...run(p, paradeTotal(p) / BALANCE.parade.speed + 2, 'night'));
+  events.push(...run(p, paradeTotal(p) / BALANCE.parade.speed + BALANCE.parade.showSec + 2, 'night'));
   return events;
 };
 
@@ -85,11 +85,30 @@ describe('퍼레이드 — 저녁 전용 · 테마 3종 순환', () => {
     run(p, 1, 'day');
     expect(run(p, THEMES.ocean.delaySec + 1, 'night')).toEqual(['start']);
     expect(p.theme).toBe('ocean');
-    run(p, paradeTotal(p) / BALANCE.parade.speed + 2, 'night');
+    run(p, paradeTotal(p) / BALANCE.parade.speed + BALANCE.parade.showSec + 2, 'night');
     // 그 다음 밤: 일렉트릭
     run(p, 1, 'day');
     expect(run(p, THEMES.electric.delaySec + 1, 'night')).toEqual(['start']);
     expect(p.theme).toBe('electric');
+  });
+
+  it('길 중간에서 멈춰 인사·서커스 공연을 하고 다시 출발한다', () => {
+    const p = mk();
+    expect(run(p, THEMES.candy.delaySec + 1, 'night')).toEqual(['start']);
+    const toShow = (p.path.length * BALANCE.parade.showAt) / BALANCE.parade.speed;
+    expect(run(p, toShow - 1, 'night')).toEqual([]);
+    expect(run(p, 2, 'night')).toEqual(['show']);
+    expect(p.showing).toBe(true);
+    const head = p.head;
+    // 공연 중에는 길 위에 멈춰 있다
+    expect(run(p, BALANCE.parade.showSec - 2, 'night')).toEqual([]);
+    expect(p.showing).toBe(true);
+    expect(p.head).toBe(head);
+    expect(run(p, 3, 'night')).toEqual([]);
+    expect(p.showing).toBe(false);
+    expect(p.head).toBeGreaterThan(head);
+    // 공연은 한 바퀴에 한 번만
+    expect(run(p, paradeTotal(p) / BALANCE.parade.speed, 'night')).toEqual(['end']);
   });
 
   it('퍼레이드가 도는 중에 낮이 되어도 끝까지 돈다', () => {
@@ -97,8 +116,8 @@ describe('퍼레이드 — 저녁 전용 · 테마 3종 순환', () => {
     expect(run(p, THEMES.candy.delaySec + 1, 'night')).toEqual(['start']);
     run(p, 1, 'day');
     expect(p.state).toBe('active');
-    const events = run(p, paradeTotal(p) / BALANCE.parade.speed + 2, 'day');
-    expect(events).toEqual(['end']);
+    const events = run(p, paradeTotal(p) / BALANCE.parade.speed + BALANCE.parade.showSec + 2, 'day');
+    expect(events).toEqual(['show', 'end']);
     expect(run(p, 200, 'day')).toEqual([]);
   });
 
