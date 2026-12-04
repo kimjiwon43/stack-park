@@ -1,0 +1,23 @@
+# TECH — stack-park
+
+Vite + TypeScript(strict) + **Canvas 2D 직접**(엔진 없음). 명령: `npm run dev`(개발), `npm run verify`(타입·린트·vitest·빌드).
+
+## 구조
+- `src/models/` 복셀 모델·동작 애니(아트 디렉터 소유). 게임은 `MODELS[id]`, `ANIMS[id]?.[state]` 로만 읽는다.
+- `src/systems/` 순수 로직(DOM 금지): clock, dayCycle(낮→노을→저녁), lighting, ride(상태 머신), parade, visitors, particles, fireworks, camera, collision, interact, path, eventBus.
+- `src/world/` `layout.ts`(config 의 LAYOUT 표 + 규칙 생성: 울타리·가로등·길가 꽃밭·군집), `game.ts`(상태 + `updateGame`), `anim.ts`(ANIMS 대체).
+- `src/render/` `bake.ts`(층 조각 굽기, 지연 생성), `floor.ts`, `scene.ts`(상태→그릴 물체), `renderer.ts`.
+- `src/ui/` input(키보드 → Intent), hud(DOM). `src/boot.ts` 루프·일시정지·창 크기·이벤트 버스 연결.
+
+## sprite-stacking 렌더
+1. 모델 로드 시 프레임·z 층마다 (w+2)×(d+2) 조각을 굽는다. 외곽선 = 채워진 칸에 인접한 빈 칸, 아래층일수록 어둡게(맨 위 노출면 원색). Glow 색은 별도 층에도 그려 둔다.
+2. 물체마다 `yaw - cameraYaw` 로 회전해 z=0 부터 층당 1px 위로 `drawImage`. 기울기(걷기)는 층마다 이동 방향으로 밀기. 화면 y 로 깊이 정렬, 화면 밖 컬링.
+3. 순서: 바닥(회전) → 그림자 → 물체 → multiply 그레이딩 → 하늘 색안개(screen) → Glow 층 + 가산 번짐 → 입자 → 별 → 불꽃(가산).
+4. 저해상도 캔버스(목표 480×270 근처, 창에 맞춘 정수 배율, CSS pixelated).
+5. 플레이어는 큰 물체에 가려져도 반투명으로 한 번 더 그린다(탑다운 스태킹은 물체 "뒤"가 가려진다).
+
+## 결정
+- 하루: 낮 90초 → 노을 20초 → 저녁(지속). T = 다음 시간대, 저녁에서 T = 낮. 관람차 탑승 중에는 조명만 저녁으로 덮어쓴다(사이클은 계속 흐름).
+- 퍼레이드: 저녁이 되고 2.5초 뒤 시작, 한 바퀴(약 770 + 행렬 길이) 후 끝나면 24초 뒤 재시작(저녁인 동안). 끝나면 피날레 불꽃.
+- 이벤트(`GameEvent`)는 `updateGame` 이 쌓고 boot 가 `bus.emit` — 오디오·추가 연출은 `bus.on(type|'*')` 으로 붙인다.
+- 개발 중 `window.__stackPark = { game, renderer, clock, bus }` (DEV 전용).

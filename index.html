@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>스택 파크</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div id="clock"><span id="clockIcon"></span><span id="clockName"></span></div>
+      <div id="hint"></div>
+      <div id="prompt" hidden></div>
+      <div id="eaten" hidden></div>
+      <div id="bump" hidden></div>
+      <div id="online" hidden></div>
+      <div id="names"></div>
+      <div id="invite" hidden></div>
+      <div id="queue" hidden></div>
+      <div id="chat">
+        <div id="chatLog" hidden></div>
+        <input id="chatInput" maxlength="80" hidden />
+      </div>
+      <div id="banner" hidden></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

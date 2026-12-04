@@ -1,0 +1,93 @@
+/* 색은 palette.ts 의 PALETTE 를 hud.ts 가 CSS 변수로 넣는다(G-07: 여기에 HEX 금지) */
+html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
+#app { position: fixed; inset: 0; font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif; color: var(--ui-text); user-select: none;
+  font-style: italic; font-weight: 800; }
+.retro, #clock, #banner, #prompt { text-shadow: 2px 2px 0 var(--ui-pink), 4px 4px 0 var(--ui-cyan); }
+#game { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+
+#clock {
+  position: absolute; top: 14px; left: 14px; padding: 6px 14px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 62%, transparent); font-size: 18px; font-weight: 700;
+  display: flex; gap: 8px; align-items: center; 
+}
+#hint {
+  font-size: 13px; letter-spacing: 0.5px;
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 55%, transparent); font-size: 14px; white-space: nowrap;
+}
+#prompt {
+  position: absolute; transform: translate(-50%, -100%) translateY(-6px); padding: 6px 12px; border-radius: 12px;
+  background: var(--ui-text); color: var(--ui-shade); text-shadow: 1px 1px 0 var(--ui-pink); font-size: 15px; font-weight: 900; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 3px 0 var(--ui-shade); animation: bob 0.9s ease-in-out infinite;
+}
+#prompt::after {
+  content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent;
+  border-top-color: var(--ui-text); border-bottom: 0;
+}
+@keyframes bob { 50% { margin-top: -4px; } }
+
+#eaten {
+  position: absolute; top: 14px; right: 14px; padding: 4px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 55%, transparent); font-size: 18px; font-style: normal;
+  letter-spacing: 2px; pointer-events: none;
+}
+
+#bump {
+  position: absolute; top: 52px; right: 14px; padding: 4px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 62%, transparent); font-size: 17px; font-style: normal;
+  letter-spacing: 1px; pointer-events: none;
+}
+
+#online {
+  position: absolute; top: 58px; left: 14px; padding: 4px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 62%, transparent); font-size: 15px; font-style: normal;
+  letter-spacing: 0.5px; pointer-events: none;
+}
+#names { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#names .tag {
+  position: absolute; left: 0; top: 0; transform-origin: 50% 100%; padding: 2px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-shade) 68%, transparent); color: var(--ui-text);
+  font-size: 12px; font-style: normal; letter-spacing: 0.5px; white-space: nowrap;
+}
+
+#invite {
+  position: absolute; top: 100px; left: 50%; transform: translateX(-50%); padding: 10px 20px; border-radius: 16px;
+  background: color-mix(in srgb, var(--ui-pink) 32%, var(--ui-shade)); font-size: 17px; font-style: normal;
+  white-space: nowrap; pointer-events: none; box-shadow: 0 3px 0 var(--ui-shade);
+}
+#queue {
+  position: absolute; top: 146px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 16px;
+  background: color-mix(in srgb, var(--ui-cyan) 34%, var(--ui-shade)); font-size: 15px; font-style: normal;
+  white-space: nowrap; pointer-events: none; box-shadow: 0 3px 0 var(--ui-shade);
+}
+#chat {
+  position: absolute; left: 14px; bottom: 54px; width: 340px; font-style: normal; font-weight: 600;
+  display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+}
+#chatLog { display: flex; flex-direction: column; gap: 3px; }
+#chatLog .msg {
+  align-self: flex-start; max-width: 100%; padding: 3px 10px; border-radius: 12px; font-size: 13px;
+  background: color-mix(in srgb, var(--ui-shade) 58%, transparent); line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+#chatLog .msg.sys { color: var(--ui-cyan); background: color-mix(in srgb, var(--ui-shade) 40%, transparent); }
+#chatLog .who { color: var(--ui-pink); }
+#chatInput {
+  pointer-events: auto; padding: 6px 12px; border-radius: 12px; border: 2px solid var(--ui-cyan);
+  background: color-mix(in srgb, var(--ui-shade) 82%, transparent); color: var(--ui-text);
+  font: inherit; font-size: 14px; outline: none;
+}
+
+#banner {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%); padding: 10px 26px; border-radius: 18px;
+  background: color-mix(in srgb, var(--ui-shade) 72%, transparent); font-size: 26px; font-weight: 900; white-space: nowrap;
+  letter-spacing: 2px; opacity: 0; pointer-events: none;
+}
+#banner.show { animation: banner 4.6s ease-in-out both; }
+@keyframes banner {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-24px) scale(0.8); }
+  10% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
+  16% { transform: translateX(-50%) scale(1); }
+  84% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-16px) scale(0.95); }
+}
