@@ -28,6 +28,11 @@ const asAnim = (v: unknown): RemoteAnim => (ANIMS.includes(v as RemoteAnim) ? (v
 const asModel = (v: unknown): ModelId => (typeof v === 'string' && v in MODELS ? (v as ModelId) : 'visitorA');
 const asText = (v: unknown): string => String(v ?? '');
 
+/** 내 머리 위에 말풍선을 띄운다 */
+const say = (g: Game, text: string): void => {
+  g.say = { text: text.slice(0, BALANCE.net.chatTextMax), t: BALANCE.net.saySec };
+};
+
 /** 이 프레임에 다른 사람에게 보여 줄 내 모습 */
 function myPose(g: Game): RemoteAnim {
   if (g.mode.kind === 'riding' || g.mode.kind === 'eating') return 'sit';
@@ -90,7 +95,13 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
       return;
     }
     if (m.t === 'chat') {
-      chat.show(asText(m.name), asText(m.text));
+      // 보낸 사람 머리 위에 말풍선으로 띄운다
+      const who = asText(m.text).length > 0 ? asText(m.from) : '';
+      const r = game.remotes.find((x) => x.id === who);
+      if (r) {
+        r.say = asText(m.text).slice(0, BALANCE.net.chatTextMax);
+        r.sayT = BALANCE.net.saySec;
+      }
       return;
     }
     if (m.t === 'invite') {
@@ -103,19 +114,19 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
         rideName,
         t: BALANCE.net.inviteSec,
       };
-      chat.show('', `${fromName}님이 ${rideName} 같이 타자고 해요 · Y 수락 / N 거절`);
+      say(game, `${fromName}님: ${rideName} 같이 탈까요? Y/N`);
       return;
     }
     if (m.t === 'accept') {
       const ride = game.rides.find((r) => r.id === asText(m.rideId));
       game.inviteOut = null;
       if (ride) startRideById(game, ride);
-      chat.show('', `${asText(m.name)}님이 수락했어요! 같이 타요 🎡`);
+      say(game, `${asText(m.name)}님이 수락했어요! 같이 타요`);
       return;
     }
     if (m.t === 'decline') {
       game.inviteOut = null;
-      chat.show('', `${asText(m.name)}님이 거절했어요`);
+      say(game, `${asText(m.name)}님이 거절했어요`);
     }
   };
 
@@ -162,9 +173,12 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
     if (e.type === 'netInvite') sendRaw({ t: 'invite', to: e.to, rideId: e.rideId, rideName: e.rideName });
     else if (e.type === 'netAccept') sendRaw({ t: 'accept', to: e.to, rideId: e.rideId });
     else if (e.type === 'netDecline') sendRaw({ t: 'decline', to: e.to });
-    else if (e.type === 'notice') chat.show('', e.text);
+    else if (e.type === 'notice') say(game, e.text);
   });
-  chat.onSend((text) => sendRaw({ t: 'chat', text }));
+  chat.onSend((text) => {
+    say(game, text);
+    sendRaw({ t: 'chat', text });
+  });
 
   connect();
 

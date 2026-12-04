@@ -66,6 +66,7 @@ export function createHud(): Hud {
   const name = el('clockName');
   const prompt = el('prompt');
   const queueBox = el('queue');
+  const sayLayer = el('say');
   const banner = el('banner');
   const eaten = el('eaten');
   const bump = el('bump');
@@ -81,6 +82,7 @@ export function createHud(): Hud {
   let onlineSig = '';
   let inviteSig = '';
   const tags = new Map<string, HTMLElement>();
+  const bubbles = new Map<string, HTMLElement>();
   /** 동물 놀기 배너를 숨길 시각(게임 시간) */
   let petHideAt = -1;
   let petPending = false;
@@ -163,6 +165,32 @@ export function createHud(): Hud {
         if (live.has(id)) continue;
         tag.remove();
         tags.delete(id);
+      }
+
+      // 머리 위 말풍선(나·다른 사람 모두)
+      const liveSay = new Set<string>();
+      const bubble = (key: string, text: string, x: number, y: number, lift: number): void => {
+        liveSay.add(key);
+        let b = bubbles.get(key);
+        if (!b) {
+          b = document.createElement('div');
+          b.className = 'say';
+          sayLayer.appendChild(b);
+          bubbles.set(key, b);
+        }
+        if (b.textContent !== text) b.textContent = text;
+        const p = r.project(g, x, y, lift + playerH + BALANCE.net.tagLiftPad + BALANCE.net.sayLift);
+        b.style.left = `${p.x}px`;
+        b.style.top = `${p.y}px`;
+      };
+      if (g.say) bubble('me', g.say.text, g.player.x, g.player.y, g.player.lift);
+      for (const rp of g.remotes.slice(0, BALANCE.net.tagMax)) {
+        if (rp.sayT > 0 && rp.say.length > 0) bubble(rp.id, rp.say, rp.x, rp.y, rp.lift);
+      }
+      for (const [id, b] of bubbles) {
+        if (liveSay.has(id)) continue;
+        b.remove();
+        bubbles.delete(id);
       }
 
       // 범퍼카 경기 점수(타고 있는 동안만)

@@ -64,14 +64,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
   position: absolute; left: 14px; bottom: 54px; width: 340px; font-style: normal; font-weight: 600;
   display: flex; flex-direction: column; gap: 4px; pointer-events: none;
 }
-#chatLog { display: flex; flex-direction: column; gap: 3px; }
-#chatLog .msg {
-  align-self: flex-start; max-width: 100%; padding: 3px 10px; border-radius: 12px; font-size: 13px;
-  background: color-mix(in srgb, var(--ui-shade) 58%, transparent); line-height: 1.35;
-  overflow-wrap: anywhere;
+#say { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#say .say {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); max-width: 190px;
+  padding: 4px 10px; border-radius: 12px; background: var(--ui-text); color: var(--ui-shade);
+  font-size: 12px; font-style: normal; font-weight: 700; line-height: 1.35; text-align: center;
+  white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 2px 0 color-mix(in srgb, var(--ui-shade) 45%, transparent);
 }
-#chatLog .msg.sys { color: var(--ui-cyan); background: color-mix(in srgb, var(--ui-shade) 40%, transparent); }
-#chatLog .who { color: var(--ui-pink); }
+#say .say::after {
+  content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--ui-text);
+}
 #chatInput {
   pointer-events: auto; padding: 6px 12px; border-radius: 12px; border: 2px solid var(--ui-cyan);
   background: color-mix(in srgb, var(--ui-shade) 82%, transparent); color: var(--ui-text);

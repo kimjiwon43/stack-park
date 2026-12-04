@@ -14,6 +14,18 @@ const who = (id: string, x: number, y: number): NetPlayer => ({
 });
 
 describe('온라인 동기화', () => {
+  it('말풍선은 시간이 지나면 사라진다', () => {
+    const remotes: RemotePlayer[] = [];
+    syncRemotes(remotes, [who('a', 100, 200)]);
+    const r = remotes[0] as RemotePlayer;
+    r.say = '안녕하세요';
+    r.sayT = BALANCE.net.saySec;
+    tickRemotes(remotes, BALANCE.net.saySec * 0.5);
+    expect(r.say).toBe('안녕하세요');
+    tickRemotes(remotes, BALANCE.net.saySec);
+    expect(r.say).toBe('');
+  });
+
   it('새 사람이 들어오면 추가되고 위치 목표가 갱신된다', () => {
     const remotes: RemotePlayer[] = [];
     syncRemotes(remotes, [who('a', 100, 200)]);

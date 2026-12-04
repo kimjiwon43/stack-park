@@ -222,6 +222,8 @@ export interface Game {
   invite: RideInvite | null;
   /** 보낸 같이타기 요청 */
   inviteOut: InviteOut | null;
+  /** 내 머리 위 말풍선(채팅·안내) */
+  say: { text: string; t: number } | null;
   /** 화면(안쪽 캔버스) 크기. 불꽃이 화면 공간이라 렌더가 알려 준다 */
   view: { w: number; h: number };
 }
@@ -292,6 +294,7 @@ export function createGame(): Game {
     netOn: false,
     invite: null,
     inviteOut: null,
+    say: null,
     meal: null,
     eatenToday: [],
     menuIndex: {},
@@ -647,6 +650,10 @@ function declineInvite(g: Game): void {
 
 /** 요청·응답 유효 시간 관리 */
 function tickInvite(g: Game, dt: number): void {
+  if (g.say) {
+    g.say.t -= dt;
+    if (g.say.t <= 0) g.say = null;
+  }
   if (g.invite) {
     g.invite.t -= dt;
     if (g.invite.t <= 0) g.invite = null;

@@ -22,6 +22,9 @@ export interface RemotePlayer {
   anim: RemoteAnim;
   /** 타고 있는 놀이기구 id(없으면 빈 문자열) */
   ride: string;
+  /** 머리 위 말풍선 내용·남은 시간 */
+  say: string;
+  sayT: number;
 }
 
 /** 서버 → 클라이언트로 오는 한 명의 상태 */
@@ -51,6 +54,8 @@ export function createRemote(p: NetPlayer): RemotePlayer {
     tyaw: p.yaw,
     anim: p.anim,
     ride: p.ride ?? '',
+    say: '',
+    sayT: 0,
   };
 }
 
@@ -91,5 +96,9 @@ export function tickRemotes(remotes: readonly RemotePlayer[], dtSec: number): vo
     r.x += (r.tx - r.x) * k;
     r.y += (r.ty - r.y) * k;
     r.yaw = approachAngle(r.yaw, r.tyaw, BALANCE.player.turnRate, dtSec);
+    if (r.sayT > 0) {
+      r.sayT -= dtSec;
+      if (r.sayT <= 0) r.say = '';
+    }
   }
 }
