@@ -127,6 +127,11 @@ export default tseslint.config(
     files: ['tests/**/*.ts', '*.config.ts', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
+  // 정적 배포 Worker(Sites): Worker/브라우저 전역(URL·Request)을 쓴다
+  {
+    files: ['deploy/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
   // 온라인 서버(운영 스크립트): Node + Bun 전역을 쓴다. 게임 수치 규칙은 src/ 에만 적용된다
   {
     files: ['server/**/*.mjs'],

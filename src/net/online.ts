@@ -51,6 +51,9 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   let ws: WebSocket | null = null;
   let sendT = 0;
   let retryT = BALANCE.net.reconnectSec;
+  // 릴레이 서버 없이 정적 호스팅에서만 열렸을 때: 몇 번 실패하면 재접속을 포기한다
+  let fails = 0;
+  let gaveUp = false;
 
   const url = (): string => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -140,6 +143,7 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
     }
     ws.onopen = (): void => {
       game.netOn = true;
+      fails = 0;
       send();
     };
     ws.onmessage = (ev): void => apply(String(ev.data));
@@ -148,6 +152,8 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
       game.remotes.length = 0;
       ws = null;
       retryT = BALANCE.net.reconnectSec;
+      fails += 1;
+      if (fails >= BALANCE.net.retryMax) gaveUp = true;
     };
     ws.onerror = (): void => {
       // onclose 가 뒤따라 온다
@@ -185,6 +191,7 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   return {
     update(dtSec) {
       if (!ws) {
+        if (gaveUp) return;
         retryT -= dtSec;
         if (retryT <= 0) {
           retryT = BALANCE.net.reconnectSec;

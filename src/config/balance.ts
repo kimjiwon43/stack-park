@@ -324,6 +324,8 @@ export const BALANCE = {
     lerpRate: 12,
     maxRemotes: 16,
     reconnectSec: 3,
+    /** 릴레이 서버가 없는 정적 배포에서 재접속을 포기하는 횟수 */
+    retryMax: 3,
     nameMax: 10,
     /** 머리 위 이름표 높이 */
     tagLiftPad: 18,
