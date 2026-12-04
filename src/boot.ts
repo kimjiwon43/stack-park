@@ -8,6 +8,7 @@ import { createEventBus } from './systems/eventBus';
 import { createChat } from './ui/chat';
 import { createHud } from './ui/hud';
 import { createInput } from './ui/input';
+import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import { createGame, drainEvents, updateGame, type GameEvent } from './world/game';
 import { connectOnline } from './net/online';
 
@@ -18,6 +19,10 @@ export function boot(): void {
   const game = createGame();
   const chat = createChat();
   const input = createInput(window, chat.isOpen);
+  // 모바일: 화면 터치 패드(조이스틱 + 동작 버튼)
+  const app = document.getElementById('app') ?? document.body;
+  const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
+  document.body.classList.toggle('touch', touch !== null);
   const hud = createHud();
   const clock = createClock();
   // 이벤트는 한 곳(bus)으로 모은다. 오디오 등은 bus.on(...) 으로 붙인다.
@@ -48,7 +53,7 @@ export function boot(): void {
     const dtMs = clock.tick(ts - last, !paused);
     last = ts;
     const dtSec = dtMs * BALANCE.time.msToSec;
-    updateGame(game, dtSec, input.read());
+    updateGame(game, dtSec, mergeIntent(input.read(), touch ? touch.read() : null));
     net.update(dtSec);
     for (const e of drainEvents(game)) bus.emit(e);
     audio.update();

@@ -316,6 +316,16 @@ export const BALANCE = {
   view: { targetW: 320, targetH: 180, centerY: 0.54, minScale: 1 },
   hud: { petBannerMs: 1800 },
 
+  // ── 모바일 터치 조작 ─────────────────────────────
+  touch: {
+    /** 조이스틱 데드존(0..1) */
+    deadZone: 0.22,
+    /** 노브가 움직일 수 있는 비율(반지름 대비) */
+    knobFrac: 0.62,
+    /** 버튼 연타 잠금(ms) */
+    tapLockMs: 140,
+  },
+
   // ── 온라인(같은 방에 모인 다른 플레이어) ──────────────
   net: {
     /** 내 위치를 보내는 간섭(초) */

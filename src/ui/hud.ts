@@ -46,6 +46,7 @@ function promptText(g: Game, kind: InteractKind | 'alight'): string {
 }
 
 const HINT = 'WASD 이동 · Q/E 회전 · Space 타기 · C 같이 타기 · Enter 대화 · T 시간 · F 전체 보기';
+const HINT_TOUCH = '조이스틱 이동 · 타기 · 시간 · 전체 보기';
 
 const el = (id: string): HTMLElement => {
   const e = document.getElementById(id);
@@ -76,7 +77,7 @@ export function createHud(): Hud {
   const online = el('online');
   const invite = el('invite');
   const names = el('names');
-  el('hint').textContent = HINT;
+  el('hint').textContent = document.body.classList.contains('touch') ? HINT_TOUCH : HINT;
   let phase: Phase | null = null;
   let promptSig = '';
   let queueSig = '';

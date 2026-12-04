@@ -100,3 +100,56 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
   84% { opacity: 1; transform: translateX(-50%) scale(1); }
   100% { opacity: 0; transform: translateX(-50%) translateY(-16px) scale(0.95); }
 }
+
+/* ── 모바일: 화면 꽉 채우기 + 터치 조작 ───────────────── */
+html, body { height: 100dvh; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body.touch #app { touch-action: none; }
+body.touch #game { touch-action: none; }
+
+#pad { display: none; }
+body.touch #pad { display: block; }
+
+#stick {
+  position: absolute; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  width: 132px; height: 132px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-shade) 45%, transparent);
+  border: 2px solid color-mix(in srgb, var(--ui-cyan) 60%, transparent);
+  touch-action: none; z-index: 5;
+}
+#stick .knob {
+  position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px;
+  border-radius: 50%; background: color-mix(in srgb, var(--ui-cyan) 85%, transparent);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--ui-shade) 55%, transparent);
+  will-change: transform;
+}
+
+.pad-actions {
+  position: absolute; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(3, auto); gap: 8px;
+  align-items: end; justify-items: end; z-index: 5;
+}
+.pad-btn {
+  min-width: 56px; min-height: 48px; padding: 8px 10px; border-radius: 14px;
+  border: 2px solid color-mix(in srgb, var(--ui-cyan) 70%, transparent);
+  background: color-mix(in srgb, var(--ui-shade) 70%, transparent);
+  color: var(--ui-text); font: inherit; font-size: 14px; font-weight: 900; font-style: normal;
+  text-shadow: 1px 1px 0 color-mix(in srgb, var(--ui-shade) 60%, transparent);
+  touch-action: none; cursor: pointer;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--ui-shade) 55%, transparent);
+}
+.pad-btn.small { min-width: 48px; min-height: 44px; font-size: 15px; }
+.pad-btn.on { background: var(--ui-cyan); color: var(--ui-shade); transform: translateY(2px); }
+
+body.touch #hint { left: 12px; transform: none; bottom: calc(154px + env(safe-area-inset-bottom)); top: auto; font-size: 10px; padding: 4px 8px; opacity: 0.9; max-width: 190px; white-space: normal; line-height: 1.35; text-align: left; }
+
+/* 좁은 화면: 버튼을 조금 더 조밀하게(그래도 44px 이상) */
+@media (max-width: 430px) {
+  .pad-btn { min-width: 52px; min-height: 44px; padding: 6px 8px; font-size: 13px; border-radius: 12px; }
+  .pad-btn.small { min-width: 44px; min-height: 44px; }
+  .pad-actions { gap: 6px; right: 8px; }
+  #stick { width: 116px; height: 116px; left: 10px; }
+  #stick .knob { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+}
+body.touch #banner { font-size: 18px; padding: 8px 16px; white-space: normal; max-width: 86vw; text-align: center; letter-spacing: 1px; }
+body.touch #clock { font-size: 15px; padding: 5px 11px; }
+body.touch #chatInput { font-size: 16px; }

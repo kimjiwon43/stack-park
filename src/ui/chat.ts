@@ -5,6 +5,8 @@ import { BALANCE } from '../config/balance';
 export interface Chat {
   /** 입력 중인지(입력 중엔 캐릭터가 움직이지 않는다) */
   isOpen(): boolean;
+  /** 입력창을 연다(모바일 채팅 버튼) */
+  openInput(): void;
   /** 내가 보낼 때 */
   onSend(cb: (text: string) => void): void;
 }
@@ -53,6 +55,7 @@ export function createChat(): Chat {
 
   return {
     isOpen: () => open,
+    openInput: () => setOpen(true),
     onSend: (cb) => {
       send = cb;
     },
