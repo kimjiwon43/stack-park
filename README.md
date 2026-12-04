@@ -103,8 +103,8 @@ tests/unit/    게임 로직·레이아웃·퍼레이드 계약 테스트
 ## 📦 배포
 
 - **Freebuff Sites**: `deploy.json` + `deploy/worker.js`로 `dist`를 서빙
-- **GitHub Pages**: `.github/workflows/deploy.yml` — `master`에 푸시하면 빌드 후 Pages로 배포
-  (저장소 Settings → Pages → Source를 “GitHub Actions”로 한 번만 설정)
+- **GitHub Pages**: https://kimjiwon43.github.io/stack-park/ — `.github/workflows/deploy.yml`이 `master` 푸시마다 빌드해 자동 배포
+  (저장소 Settings → Pages → Source = “GitHub Actions”)
 
 ## 📜 코드 규칙(요약)
 
