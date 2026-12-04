@@ -230,11 +230,12 @@ export class Renderer {
     const bx = it.sx + (c * a.x - s * a.y) * zoom * it.sxy;
     const by = it.sy + (s * a.x + c * a.y) * zoom * it.sxy - (a.z * it.sz + it.lift) * BALANCE.render.layerStep * zoom;
     const B = BALANCE.render.bloom;
+    const scale = B.modelScale[it.model] ?? 1;
     const sprite = this.sprites.bloom(a.color);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = g.light.lamp * B.alpha;
-    const size = B.radius * MATH.two * zoom;
+    ctx.globalAlpha = g.light.lamp * B.alpha * scale;
+    const size = B.radius * MATH.two * zoom * (MATH.half + MATH.half * scale);
     ctx.drawImage(sprite, bx - size * MATH.half, by - size * MATH.half, size, size);
     if (it.model === 'lamp') {
       const gs = B.groundRadius * MATH.two * zoom;

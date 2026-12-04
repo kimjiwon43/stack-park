@@ -11,8 +11,9 @@ export const slideChute = (): ModelDef => {
     // 바닥판
     b.box(1, y, 0, 8, y, 0, 'blue');
     b.box(1, y, 1, 8, y, 1, 'sky');
-    // 물
-    b.box(3, y, 2, 6, y, 2, 'skyGlow');
+    // 물(밤에 너무 밝지 않게 발광 없이)
+    b.box(3, y, 2, 6, y, 2, 'cyan');
+    b.box(4, y, 2, 5, y, 2, 'sky');
     // 양옆 벽
     for (const x of [0, 9]) b.box(x, y, 1, x, y, 3, 'white');
     for (const x of [1, 8]) b.box(x, y, 1, x, y, 2, 'sky');
@@ -61,7 +62,7 @@ export const waterSlideTower = (): ModelDef => {
   b.cylinder(c, c, 2, 44, 5.5, 'white');
   b.paint((_x, _y, z) => z >= 2 && z <= 44 && z % 6 < 3, 'pink');
   b.cylinder(c, c, 2, 8, 8, 'sky'); // 아래 물동이
-  ring(b, c, c, 8, 6.5, 8, 'cyanGlow');
+  ring(b, c, c, 8, 6.5, 8, 'cyan');
   // 나선 계단: 기둥을 감아 올라간다
   const steps = 44;
   for (let i = 0; i <= steps; i++) {
@@ -91,7 +92,7 @@ export const waterSlideTower = (): ModelDef => {
   b.set(c + 7, c + 1, 55, 'pinkGlow');
   // 타워 옆 물 분수(아래에서 뿜어 오르는 줄기)
   for (let z = 2; z <= 9; z += 1) {
-    b.set(c + 14, c + 6, z, z % 2 === 0 ? 'skyGlow' : 'white');
+    b.set(c + 14, c + 6, z, z === 9 ? 'skyGlow' : 'sky');
   }
   return still(b.build());
 };

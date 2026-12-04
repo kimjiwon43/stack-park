@@ -370,7 +370,11 @@ export const BALANCE = {
     shadowRings: [1, 0.66] as readonly number[],
     cullMargin: 18,
     floorBleed: 1,
-    bloom: { radius: 19, rings: [1, 0.7, 0.4] as readonly number[], ringAlpha: 0.14, alpha: 0.55, groundRadius: 28, groundAlpha: 0.2, groundRy: 0.7 },
+    bloom: {
+      radius: 19, rings: [1, 0.7, 0.4] as readonly number[], ringAlpha: 0.14, alpha: 0.55, groundRadius: 28, groundAlpha: 0.2, groundRy: 0.7,
+      /** 모델별 빛 번짐 배율(없으면 1). 워터 슬라이드는 밤에 너무 밝아 줄인다 */
+      modelScale: { slideChute: 0.16, slideRaft: 0.3, waterSlideTower: 0.3 } as Partial<Record<ModelId, number>>,
+    },
     sky: { dusk: 0.3, night: 0.14 },
     held: { liftExtra: -2, sway: 0.18, swayHz: 3.2 },
     starAlphaMin: 0.25,
