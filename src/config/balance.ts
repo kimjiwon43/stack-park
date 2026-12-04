@@ -376,7 +376,7 @@ export const BALANCE = {
       modelScale: { slideChute: 0.16, slideRaft: 0.3, waterSlideTower: 0.3 } as Partial<Record<ModelId, number>>,
     },
     sky: { dusk: 0.3, night: 0.14 },
-    held: { liftExtra: -2, sway: 0.18, swayHz: 3.2 },
+    held: { liftExtra: -2, sway: 0.18, swayHz: 3.2, handSide: 0.55 },
     starAlphaMin: 0.25,
     ghostAlpha: 0.55,
   },
@@ -416,7 +416,11 @@ export const BALANCE = {
     zoomEase: 2.4,
     wrapAt: MATH.tau * 2,
     /** 플레이어를 따라갈 때 배율 */
-    playerZoom: 1,
+    playerZoom: 1.18,
+    /** F 전체 보기 때(퍼레이드 관람) 줌 */
+    overviewZoom: 0.34,
+    overviewX: 500,
+    overviewY: 470,
     /** 시작할 때 공원 전체를 보여 주는 배율·중심·시간 */
     introZoom: 0.24,
     introX: 500,
@@ -429,7 +433,9 @@ export const BALANCE = {
   // ── 플레이어 ─────────────────────────────────────────
   player: {
     radius: 4.2,
-    speed: 78,
+    speed: 86,
+    /** 동시에 들 수 있는 것(풍선·솜사탕 등) */
+    heldMax: 2,
     turnRate: 16,
     bobHeight: 1.6,
     bobPerUnit: 0.42,
@@ -483,6 +489,11 @@ export const BALANCE = {
   // ── 퍼레이드 ─────────────────────────────────────────
   parade: {
     speed: 30,
+    /** 저녁에 퍼레이드를 다시 여는 간격(초) — 15분 */
+    everySec: 900,
+    /** 퍼레이드 시작·끝 불꽃 피날레 발사 수 */
+    startShells: 12,
+    endShells: 18,
     popSec: 0.5,
     bounceRate: 7.5,
     mascotBounce: 2.4,
@@ -500,11 +511,15 @@ export const BALANCE = {
         repeatSec: null,
         lineup: [
           { model: 'floatCake', gap: 0, kind: 'float' },
-          { model: 'mascotBunny', gap: 34, kind: 'mascot' },
-          { model: 'mascotBunny', gap: 19, kind: 'mascot' },
-          { model: 'floatCandyCastle', gap: 36, kind: 'float' },
-          { model: 'mascotCat', gap: 34, kind: 'mascot' },
-          { model: 'mascotCat', gap: 19, kind: 'mascot' },
+          { model: 'mascotBunny', gap: 36, kind: 'mascot' },
+          { model: 'mascotBunny', gap: 20, kind: 'mascot' },
+          { model: 'floatPrincess', gap: 30, kind: 'float' },
+          { model: 'floatCircus', gap: 40, kind: 'float' },
+          { model: 'mascotBear', gap: 38, kind: 'mascot' },
+          { model: 'mascotCat', gap: 22, kind: 'mascot' },
+          { model: 'floatCandyCastle', gap: 40, kind: 'float' },
+          { model: 'mascotCat', gap: 36, kind: 'mascot' },
+          { model: 'mascotBunny', gap: 20, kind: 'mascot' },
         ],
       },
       ocean: {
@@ -513,11 +528,14 @@ export const BALANCE = {
         repeatSec: null,
         lineup: [
           { model: 'floatWhale', gap: 0, kind: 'float' },
-          { model: 'mascotPenguin', gap: 34, kind: 'mascot' },
-          { model: 'mascotPenguin', gap: 19, kind: 'mascot' },
-          { model: 'floatShell', gap: 36, kind: 'float' },
-          { model: 'mascotBear', gap: 34, kind: 'mascot' },
-          { model: 'mascotBear', gap: 19, kind: 'mascot' },
+          { model: 'mascotPenguin', gap: 36, kind: 'mascot' },
+          { model: 'mascotPenguin', gap: 20, kind: 'mascot' },
+          { model: 'floatCircus', gap: 40, kind: 'float' },
+          { model: 'floatPrincess', gap: 38, kind: 'float' },
+          { model: 'floatShell', gap: 40, kind: 'float' },
+          { model: 'mascotBear', gap: 36, kind: 'mascot' },
+          { model: 'mascotCat', gap: 22, kind: 'mascot' },
+          { model: 'mascotBear', gap: 20, kind: 'mascot' },
         ],
       },
       electric: {
@@ -526,11 +544,15 @@ export const BALANCE = {
         repeatSec: null,
         lineup: [
           { model: 'floatStar', gap: 0, kind: 'float' },
-          { model: 'mascotAlien', gap: 34, kind: 'mascot' },
-          { model: 'mascotAlien', gap: 19, kind: 'mascot' },
-          { model: 'floatRocket', gap: 36, kind: 'float' },
-          { model: 'mascotBunny', gap: 32, kind: 'mascot' },
-          { model: 'mascotBear', gap: 26, kind: 'mascot' },
+          { model: 'mascotAlien', gap: 36, kind: 'mascot' },
+          { model: 'mascotAlien', gap: 20, kind: 'mascot' },
+          { model: 'floatCircus', gap: 40, kind: 'float' },
+          { model: 'floatPrincess', gap: 38, kind: 'float' },
+          { model: 'mascotCat', gap: 20, kind: 'mascot' },
+          { model: 'floatRocket', gap: 40, kind: 'float' },
+          { model: 'mascotBunny', gap: 34, kind: 'mascot' },
+          { model: 'mascotBear', gap: 22, kind: 'mascot' },
+          { model: 'mascotPenguin', gap: 20, kind: 'mascot' },
         ],
       },
     } as Readonly<Record<ParadeTheme, ParadeThemeDef>>,
@@ -1038,10 +1060,15 @@ export const LAYOUT: Layout = {
   loop: HUB_RING,
   loopCenter: [500, 480],
   // 정문 → 중앙 길 → 허브를 크게 한 바퀴 → 다시 중앙 길(퍼레이드)
+  // 정문 → 허브 → 캔디 타운 → 별빛 숲 → 성 → 노을 항구 → 네온 갤럭시 → 정문 (공원 전체 순회)
   paradePath: [
     [500, 930], [500, 820], [500, 700], [500, 640],
-    [394, 586], [350, 480], [394, 374], [500, 330], [606, 374], [650, 480], [606, 586],
-    [500, 640], [500, 700], [500, 820], [500, 930],
+    [394, 586], [350, 480], [280, 480], [205, 480], [280, 480], [350, 480],
+    [394, 374], [345, 300], [300, 268], [345, 300], [394, 374],
+    [500, 330], [500, 300], [500, 330],
+    [606, 374], [655, 300], [700, 268], [655, 300], [606, 374],
+    [650, 480], [720, 480], [795, 480], [720, 480], [650, 480],
+    [606, 586], [500, 640], [500, 700], [500, 820], [500, 930],
   ],
   visitors: [
     { model: 'visitorA', s: 40, dir: 1, speed: 14, lane: 3 },

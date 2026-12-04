@@ -89,7 +89,11 @@ describe('플레이 규칙', () => {
     const g = createGame();
     teleportTo(g, 'balloonStand');
     step(g, 0.1, {}, { interact: true });
-    expect(g.player.held).toBe('balloon');
+    expect(g.player.held).toEqual(['balloon']);
+    // 솜사탕도 함께 받을 수 있다(양손)
+    teleportTo(g, 'cottonCart');
+    step(g, 0.1, {}, { interact: true });
+    expect(g.player.held).toEqual(['balloon', 'cottonCandy']);
     expect(aliveCount(g.particles)).toBeGreaterThan(0);
     teleportTo(g, 'iceCart');
     step(g, 0.1, {}, { interact: true });
@@ -461,14 +465,14 @@ describe('플레이 규칙', () => {
     updateGame(g, 0.02, noIntent());
     expect(g.prompt?.kind).toBe('truck');
     step(g, 0.05, {}, { interact: true });
-    expect(g.player.held).toBe('burger');
+    expect(g.player.held).toEqual(['burger']);
 
     const picnic = spot('picnic1Seat');
     g.player.x = picnic.x;
     g.player.y = picnic.y;
     step(g, 0.05, {}, { interact: true });
     expect(g.mode.kind).toBe('eating');
-    expect(g.player.held).toBeNull();
+    expect(g.player.held).toHaveLength(0);
     step(g, BALANCE.food.sitSec + BALANCE.food.eatSec + BALANCE.food.standSec + 0.6);
     expect(g.mode.kind).toBe('walking');
     expect(g.eatenToday.map((i) => i.model)).toContain('burger');

@@ -77,12 +77,12 @@ export function createParade(path: PathLine): Parade {
 }
 
 /** 다음 밤 퍼레이드를 예약한다(테마는 순환). 낮·노을이면 예약하지 않는다 */
-function scheduleNight(p: Parade): void {
+function scheduleNight(p: Parade, first: boolean): void {
   if (p.phase !== 'night') return;
   const theme = CYCLE[p.cycle % CYCLE.length] ?? 'candy';
-  p.cycle += 1;
   p.pending = theme;
-  p.waitSec = THEMES[theme].delaySec;
+  // 저녁 첫 퍼레이드는 곧, 그 뒤로는 15분마다
+  p.waitSec = first ? THEMES[theme].delaySec : BALANCE.parade.everySec;
 }
 
 /** 마지막 멤버가 경로 끝을 지나야 한 바퀴가 끝난다 */
@@ -96,13 +96,18 @@ export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent 
     p.phase = phase;
     if (phase === 'night') {
       // 저녁이 되면 퍼레이드가 열린다. 이미 돌고 있으면 끝난 뒤(다음 밤)에나 예약된다
-      if (p.state === 'idle' && !p.pending) scheduleNight(p);
+      if (p.state === 'idle' && !p.pending) scheduleNight(p, true);
     } else if (p.state === 'idle') {
       p.pending = null;
     }
   }
 
   if (p.state === 'idle') {
+    if (!p.pending) {
+      // 밤이 이어지는 동안 15분마다 다시 연다(로드 직후 첫 밤은 곧)
+      scheduleNight(p, p.cycle === 0);
+      return null;
+    }
     const t = p.pending;
     if (!t) return null;
     p.waitSec -= dtSec;
@@ -113,6 +118,7 @@ export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent 
     p.state = 'active';
     p.head = 0;
     p.pending = null;
+    p.cycle += 1;
     return 'start';
   }
 
@@ -121,8 +127,9 @@ export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent 
     p.state = 'idle';
     p.head = 0;
     p.theme = null;
-    // 한 밤에 한 번만: 다음 퍼레이드는 다음 저녁에
+    // 끝나면 다음 퍼레이드를 15분 뒤로 예약한다(밤이 이어지는 동안)
     p.pending = null;
+    scheduleNight(p, false);
     return 'end';
   }
   return null;

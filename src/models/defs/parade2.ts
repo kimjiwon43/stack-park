@@ -2,7 +2,7 @@
 import type { VoxelColor } from '../../config/palette';
 import { createBuilder, still, type Builder, type ModelDef } from '../voxel';
 import { alienModel, catModel, penguinModel } from './characters';
-import { cone, hash, turn as turn2 } from './util';
+import { cone, hash, ring, turn as turn2 } from './util';
 import { ellipse, ellipsoid, line3, pixels, STAR } from './food';
 
 const W = 20;
@@ -245,6 +245,83 @@ export function floatRocket(): ModelDef {
 }
 
 // ───────────────────────── 마스코트 (모델 본체는 characters.ts 의 포즈 시스템) ─────────────────────────
+/** 서커스 텐트 꽃차 (20×28×34) — 줄무늬 천막·입구 아치·깃대 전구 */
+export function floatCircus(): ModelDef {
+  const b = createBuilder(W, D, 34);
+  chassis(b, 'red', 'cream', WARM);
+  const cx = 9.5;
+  const cy = 14;
+  // 천막 본체(8줄무늬 원기둥)
+  b.cylinder(cx, cy, 6, 18, 7.8, 'cream');
+  b.paint((x, y, z) => z >= 6 && z <= 18 && Math.floor(turn2(x, y, cx, cy) * 8) % 2 === 0, 'red');
+  // 지붕(원뿔) 줄무늬 반전
+  cone(b, cx, cy, 19, 27, 8, 0.6, 'red');
+  b.paint((x, y, z) => z >= 19 && z <= 27 && Math.floor(turn2(x, y, cx, cy) * 8) % 2 === 1, 'cream');
+  // 깃대 + 꼭대기 전구
+  b.box(9, 14, 28, 9, 14, 31, 'white');
+  b.sphere(cx, cy, 32, 1.1, 'lampGlow');
+  // 입구 아치(앞 +y)
+  b.box(7, 20, 6, 12, 21, 12, 'steel');
+  b.box(8, 21, 6, 11, 21, 11, 'orangeGlow');
+  // 천막 아래 전구 줄
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    b.set(cx + Math.cos(a) * 8.2, cy + Math.sin(a) * 8.2, 17, i % 2 === 0 ? 'lampGlow' : 'pinkGlow');
+  }
+  // 풍선 다발 세 곳
+  for (const [x, y] of [
+    [2, 4],
+    [17, 24],
+    [3, 24],
+  ] as const) {
+    b.box(x, y, 7, x, y, 12, 'white');
+    b.sphere(x, y, 14, 1.8, x < 10 ? 'hotPink' : 'cyan');
+  }
+  return still(b.build());
+}
+
+/** 공주님 마차 (20×28×30) — 금장 마차 위의 드레스·왕관 인사 */
+export function floatPrincess(): ModelDef {
+  const b = createBuilder(W, D, 32);
+  chassis(b, 'pink', 'lavender', WARM);
+  // 마차 몸체(크림) + 금장 테두리
+  b.box(4, 4, 6, 15, 22, 15, 'cream');
+  b.box(4, 4, 6, 15, 22, 6, 'pink');
+  b.paint((_x, _y, z) => z === 10 || z === 15, 'yellow');
+  b.paint((x, _y, z) => (x === 4 || x === 15) && z >= 7 && z <= 14 && z % 3 === 0, 'yellow');
+  // 옆 창문(하트빛)
+  for (const x of [4, 15])
+    for (const y of [8, 18]) b.box(x, y - 1, 11, x, y + 1, 13, 'pinkGlow');
+  // 앞쪽 두 마리 흰 말
+  for (const y of [9, 17]) {
+    b.box(8, y - 1, 5, 11, y + 1, 10, 'white');
+    b.box(11, y - 1, 5, 12, y + 1, 10, 'white');
+    b.box(12, y - 1, 9, 14, y + 1, 11, 'white');
+    b.box(13, y, 10, 14, y, 11, 'black');
+    b.box(14, y, 6, 14, y, 11, 'white');
+  }
+  // 뒤 발코니 + 공주님
+  b.box(6, 2, 6, 13, 4, 7, 'white');
+  const px = 9.5;
+  const py = 3;
+  cone(b, px, py, 8, 13, 3, 1.3, 'hotPink');
+  b.box(8, 2, 14, 11, 4, 15, 'cream');
+  b.sphere(px, py, 17, 1.7, 'skin');
+  b.box(px - 2, py - 2, 16, px + 2, py + 2, 17, 'yellow');
+  b.box(px - 2, py - 2, 18, px + 2, py + 2, 18, 'yellow');
+  ring(b, px, py, 19, 1, 2.6, 'yellow');
+  b.set(px - 2, py, 20, 'lampGlow').set(px + 2, py, 20, 'lampGlow').set(px, py + 2, 20, 'lampGlow');
+  // 인사하는 팔
+  b.box(px - 3, py - 1, 12, px - 2, py + 1, 13, 'skin');
+  b.box(px + 2, py, 14, px + 3, py + 1, 15, 'skin');
+  // 하트 풍선 두 개
+  for (const x of [2, 17]) {
+    b.box(x, 2, 7, x, 2, 13, 'white');
+    b.sphere(x, 2, 15, 2, 'hotPink');
+  }
+  return still(b.build());
+}
+
 export const mascotCat = (): ModelDef => catModel();
 export const mascotPenguin = (): ModelDef => penguinModel();
 export const mascotAlien = (): ModelDef => alienModel();

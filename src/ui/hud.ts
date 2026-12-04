@@ -45,7 +45,7 @@ function promptText(g: Game, kind: InteractKind | 'alight'): string {
   return n >= seats ? `Space: ${label} 줄 서기 (만원 ${n}/${seats})` : `Space: ${label} 타기 (${n}/${seats})`;
 }
 
-const HINT = 'WASD 이동 · Q/E 회전 · Space 타기 · C 같이 타기 · Enter 대화 · T 시간';
+const HINT = 'WASD 이동 · Q/E 회전 · Space 타기 · C 같이 타기 · Enter 대화 · T 시간 · F 전체 보기';
 
 const el = (id: string): HTMLElement => {
   const e = document.getElementById(id);

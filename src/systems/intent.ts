@@ -14,6 +14,8 @@ export interface Intent {
   accept: boolean;
   /** N: 같이타기 요청 거절 */
   decline: boolean;
+  /** F: 공원 전체 보기(퍼레이드 관람) 토글 */
+  overview: boolean;
 }
 
 export const noIntent = (): Intent => ({
@@ -25,4 +27,5 @@ export const noIntent = (): Intent => ({
   invite: false,
   accept: false,
   decline: false,
+  overview: false,
 });

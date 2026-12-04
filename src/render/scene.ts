@@ -196,15 +196,18 @@ export function collectItems(g: Game, list: ItemList): void {
     pl.ay = ride.y;
     pl.bias = MATH.half;
   }
-  if (p.held) {
-    const h = list.push(p.held, p.x, p.y, p.yaw + Math.sin(t * BALANCE.render.held.swayHz) * BALANCE.render.held.sway);
+  // 양손에 든 것(풍선·솜사탕 등) — 첫 번째는 오른손, 두 번째는 왼손
+  p.held.forEach((item, i) => {
+    const side = i === 0 ? 1 : -1;
+    const sway = Math.sin(t * BALANCE.render.held.swayHz + i) * BALANCE.render.held.sway;
+    const h = list.push(item, p.x, p.y, p.yaw + side * BALANCE.render.held.handSide + sway);
     h.lift = pl.lift + (MODELS.player.frames[0]?.h ?? 0) * pl.sz + BALANCE.render.held.liftExtra;
     h.ax = pl.ax;
     h.ay = pl.ay;
-    h.bias = pl.bias + BALANCE.stands.heldLiftPad * MATH.half;
+    h.bias = pl.bias + side * BALANCE.stands.heldLiftPad * MATH.half;
     h.shadow = 0;
     h.ghost = true;
     h.lx = pl.lx;
     h.ly = pl.ly;
-  }
+  });
 }

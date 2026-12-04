@@ -39,6 +39,8 @@ import { PARK } from './layout';
 export type StandKind = 'balloon' | 'cottonCandy' | 'iceCream';
 /** 손에 든 것: 풍선·솜사탕 또는 푸드트럭 음식 모델 */
 export type Held = 'balloon' | 'cottonCandy' | ModelId | null;
+/** 손에 들 수 있는 것(빈 손이 아닌 값) */
+export type HeldId = Exclude<Held, null>;
 
 /** 연출 훅: art-director·sound-designer 가 여기에 붙는다(feedback-for-every-action) */
 export type GameEvent =
@@ -67,7 +69,8 @@ export interface PlayerState {
   bob: number;
   moving: boolean;
   squashT: number;
-  held: Held;
+  /** 손에 든 것들(풍선·솜사탕·음식 각각 하나씩 동시에 가능) */
+  held: HeldId[];
   /** 찻잔 자전 각도 */
   spin: number;
   /** 탑승 시작 위치·ride 기준 좌석 각도 */
@@ -196,6 +199,8 @@ export interface Game {
   /** 가장 가까운 상호작용 대상 */
   nearest: Interactable | null;
   paradeSeen: Set<number>;
+  /** F: 공원 전체 보기(퍼레이드 관람) */
+  overview: boolean;
   confettiT: number;
   noteT: number;
   fireflyT: number;
@@ -275,7 +280,7 @@ export function createGame(): Game {
     cycle: createDayCycle(),
     light: createLight('day'),
     camera: { ...createCamera(BALANCE.camera.introX, BALANCE.camera.introY), zoom: BALANCE.camera.introZoom },
-    player: { x: sp.x, y: sp.y, yaw: sp.yaw, lift: 0, vz: 0, bob: 0, moving: false, squashT: 0, held: null, spin: 0, fromX: sp.x, fromY: sp.y, seatRel: 0 },
+    player: { x: sp.x, y: sp.y, yaw: sp.yaw, lift: 0, vz: 0, bob: 0, moving: false, squashT: 0, held: [], spin: 0, fromX: sp.x, fromY: sp.y, seatRel: 0 },
     mode: walking(),
     rides,
     vehicles: [],
@@ -288,6 +293,7 @@ export function createGame(): Game {
     prompt: null,
     nearest: null,
     paradeSeen: new Set<number>(),
+    overview: false,
     confettiT: 0,
     noteT: 0,
     fireflyT: 0,
@@ -550,7 +556,15 @@ function doStand(g: Game, it: Interactable): void {
   const p = g.player;
   const stand = it.kind as StandKind;
   if (stand === 'balloon' || stand === 'cottonCandy') {
-    p.held = stand;
+    if (p.held.includes(stand)) {
+      g.events.push({ type: 'notice', text: stand === 'balloon' ? '풍선은 이미 들고 있어요' : '솜사탕은 이미 들고 있어요' });
+      return;
+    }
+    if (p.held.length >= BALANCE.player.heldMax) {
+      g.events.push({ type: 'notice', text: '손이 가득 찼어요 · 다른 것은 내려놓을 수 없어요' });
+      return;
+    }
+    p.held.push(stand);
     emitPop(g, 'star', PALETTE.fxStar, p.x, p.y, p.lift);
   } else {
     emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift + (MODELS.player.frames[0]?.h ?? 0) * MATH.half);
@@ -705,8 +719,8 @@ function handleFood(g: Game, spotId: string): void {
 
   if (spot.kind === 'truck') {
     const item = (spot.menu ?? [])[0];
-    if (!item || p.held) return;
-    p.held = item.model;
+    if (!item || p.held.length >= BALANCE.player.heldMax) return;
+    p.held.push(item.model);
     hop(p, BALANCE.player.hopVelocity);
     emitPop(g, 'star', PALETTE.fxStar, p.x, p.y, p.lift);
     g.events.push({ type: 'order', food: item.name, x: p.x, y: p.y });
@@ -714,9 +728,10 @@ function handleFood(g: Game, spotId: string): void {
   }
 
   if (spot.kind === 'picnic') {
-    const held = p.held && p.held !== 'balloon' && p.held !== 'cottonCandy' ? HAND_FOOD.get(p.held) : undefined;
+    const idx = p.held.findIndex((h) => HAND_FOOD.has(h));
+    const held = idx >= 0 ? HAND_FOOD.get(p.held[idx] as ModelId) : undefined;
     if (!held) return;
-    p.held = null;
+    p.held.splice(idx, 1);
     startMeal(g, spot, held, false);
     return;
   }
@@ -1088,9 +1103,12 @@ function updateParade(g: Game, dt: number): void {
   if (ev === 'start' && theme) {
     g.paradeSeen.clear();
     g.events.push({ type: 'paradeStart', theme, label: paradeLabel(theme) });
+    // 불꽃 축제: 퍼레이드 출발과 피날레에 불꽃을 쏜다
+    queueFinale(g.fireworks, BALANCE.parade.startShells);
   }
   if (ev === 'end') {
     g.events.push({ type: 'paradeEnd' });
+    queueFinale(g.fireworks, BALANCE.parade.endShells);
     queueFinale(g.fireworks);
   }
   g.paradeMembers = paradeMembers(g.parade);
@@ -1242,6 +1260,9 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
     }
   }
 
+  // 전체 보기 토글(F)
+  if (intent.overview) g.overview = !g.overview;
+
   // 카메라
   let fx = g.player.x;
   let fy = g.player.y;
@@ -1267,6 +1288,14 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
       zoom = cfg.zoom * BALANCE.camera.rideZoomGain;
       if (g.mode.phase === 'riding') spin = cfg.cameraSpin;
     }
+  }
+  if (g.overview) {
+    // 퍼레이드가 돌고 있으면 선두를, 아니면 공원 한가운데를 내려다본다
+    const lead = g.paradeMembers[0];
+    fx = lead ? lead.x : BALANCE.camera.overviewX;
+    fy = lead ? lead.y : BALANCE.camera.overviewY;
+    zoom = BALANCE.camera.overviewZoom;
+    spin = 0;
   }
   fx = clamp(fx, b.x0 - pad, b.x1 + pad);
   fy = clamp(fy, b.y0 - pad, b.y1 + pad);

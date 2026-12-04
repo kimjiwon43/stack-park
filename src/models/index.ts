@@ -9,7 +9,7 @@ import { carousel, ferrisWheel, teacups } from './defs/rides';
 import { balloonStand, cottonCandyCart, iceCreamCart } from './defs/stands';
 import { coasterCar, coasterCarBack, coasterRail, coasterPillar, trainEngine, trainCar, trainStation, swingShipBase, swingShipBoat, dropTowerBase, dropTowerSeats, chairSwing, rocketSpinner, bumperArena, bumperCarPink, bumperCarMint, bumperCarYellow, boatSwan, tunnelArch } from './defs/rides2';
 import { cakeCafe, neonDiner, shellGrill, mushroomTea, cafeTable, picnicTable, burgerTruck, churroTruck, bobaTruck, hotdogTruck, crepeTruck, takoyakiTruck, burger, churro, bobaTea, hotdog, crepe, takoyaki, plateCake, plateParfait, plateBurgerSet, plateMilkshake, plateShrimp, plateClam, plateTea, plateMushroomPie } from './defs/food';
-import { floatCandyCastle, floatWhale, floatShell, floatRocket, mascotCat, mascotPenguin, mascotAlien } from './defs/parade2';
+import { floatCandyCastle, floatWhale, floatShell, floatRocket, floatCircus, floatPrincess, mascotCat, mascotPenguin, mascotAlien } from './defs/parade2';
 import { lollipopTree, candyCaneLamp, palmTree, neonPalm, neonSign, planetLamp, giantMushroom, lanternPost, shellFountain, buoy, stringLightPole, landArchCandy, landArchGalaxy, landArchHarbor, landArchForest } from './defs/themes';
 import { airplaneSpinner } from './defs/rides3';
 import { slideChute, slideRaft, waterSlideTower } from './defs/rides4';
@@ -107,6 +107,8 @@ export const MODELS = {
   floatWhale: floatWhale(),
   floatShell: floatShell(),
   floatRocket: floatRocket(),
+  floatCircus: floatCircus(),
+  floatPrincess: floatPrincess(),
   mascotCat: mascotCat(),
   mascotPenguin: mascotPenguin(),
   mascotAlien: mascotAlien(),

@@ -27,11 +27,25 @@ const THEMES = BALANCE.parade.themes;
 describe('퍼레이드 — 저녁 전용 · 테마 3종 순환', () => {
   it('테마별 행렬이 계약과 같다', () => {
     const models = (t: ParadeTheme): string[] => THEMES[t].lineup.map((e) => e.model);
-    expect(models('candy')).toEqual(['floatCake', 'mascotBunny', 'mascotBunny', 'floatCandyCastle', 'mascotCat', 'mascotCat']);
-    expect(models('ocean')).toEqual(['floatWhale', 'mascotPenguin', 'mascotPenguin', 'floatShell', 'mascotBear', 'mascotBear']);
-    expect(models('electric')).toEqual(['floatStar', 'mascotAlien', 'mascotAlien', 'floatRocket', 'mascotBunny', 'mascotBear']);
-    // 저녁에만 한 번씩 (반복 없음)
-    for (const key of ['candy', 'ocean', 'electric'] as ParadeTheme[]) expect(THEMES[key].repeatSec).toBeNull();
+    expect(models('candy')).toEqual([
+      'floatCake', 'mascotBunny', 'mascotBunny', 'floatPrincess', 'floatCircus',
+      'mascotBear', 'mascotCat', 'floatCandyCastle', 'mascotCat', 'mascotBunny',
+    ]);
+    expect(models('ocean')).toEqual([
+      'floatWhale', 'mascotPenguin', 'mascotPenguin', 'floatCircus', 'floatPrincess',
+      'floatShell', 'mascotBear', 'mascotCat', 'mascotBear',
+    ]);
+    expect(models('electric')).toEqual([
+      'floatStar', 'mascotAlien', 'mascotAlien', 'floatCircus', 'floatPrincess',
+      'mascotCat', 'floatRocket', 'mascotBunny', 'mascotBear', 'mascotPenguin',
+    ]);
+    // 규모 확대: 불꽃차·서커스차·공주님 마차가 모든 행렬에 들어간다
+    for (const key of ['candy', 'ocean', 'electric'] as ParadeTheme[]) {
+      expect(THEMES[key].lineup.length).toBeGreaterThanOrEqual(9);
+      expect(models(key)).toContain('floatCircus');
+      expect(models(key)).toContain('floatPrincess');
+      expect(THEMES[key].repeatSec).toBeNull();
+    }
   });
 
   it('낮·노을에는 퍼레이드가 없다', () => {
@@ -43,13 +57,23 @@ describe('퍼레이드 — 저녁 전용 · 테마 3종 순환', () => {
     expect(run(p, THEMES.candy.delaySec + 1, 'night')).toEqual(['start']);
   });
 
-  it('저녁: 한 바퀴 돌고 나면 같은 밤에 다시 열리지 않는다', () => {
+  it('저녁: 한 바퀴 돌고 나면 곧바로 다시 열리지는 않는다', () => {
     const p = mk();
     const events = night(p, 'candy');
     expect(events[0]).toBe('start');
     expect(events[events.length - 1]).toBe('end');
     expect(p.state).toBe('idle');
     expect(run(p, 300, 'night')).toEqual([]);
+  });
+
+  it('같은 밤에도 15분마다 다시 열린다', () => {
+    const p = mk();
+    night(p, 'candy');
+    expect(p.state).toBe('idle');
+    expect(p.waitSec).toBeGreaterThan(BALANCE.parade.everySec - 5);
+    expect(run(p, p.waitSec - 1, 'night')).toEqual([]);
+    expect(run(p, 2, 'night')).toEqual(['start']);
+    expect(p.theme).toBe('ocean');
   });
 
   it('밤마다 테마를 번갈아 돈다(캔디 → 오션 → 일렉트릭 → 캔디)', () => {
