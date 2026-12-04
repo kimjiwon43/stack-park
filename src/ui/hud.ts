@@ -22,6 +22,7 @@ const PROMPT_TEXT: Readonly<Record<InteractKind | 'alight', string>> = {
   truck: 'Space: 사 먹기',
   picnic: 'Space: 앉아서 먹기',
   animal: 'Space: 동물과 놀기',
+  feed: 'Space: 먹이 받기',
   alight: 'Space: 내리기',
 } as Record<InteractKind | 'alight', string>;
 
@@ -35,6 +36,7 @@ function ridersOn(g: Game, rideId: string): number {
 /** 상호작용 말풍선 문구: 놀이기구는 정원과 재실 인원을 함께 보여 준다 */
 function promptText(g: Game, kind: InteractKind | 'alight'): string {
   if (g.mode.kind === 'queuing') return 'Space: 줄에서 나가기';
+  if (kind === 'animal' && g.feed > 0) return `Space: 먹이 주기 (남은 먹이 ${g.feed})`;
   const ride = kind in RIDE_LABEL ? g.rides.find((r) => r.id === g.nearest?.id) : undefined;
   if (!ride) return PROMPT_TEXT[kind];
   const seats = rideSeats(ride.kind);
@@ -67,6 +69,7 @@ export function createHud(): Hud {
   const prompt = el('prompt');
   const queueBox = el('queue');
   const sayLayer = el('say');
+  const feedBox = el('feed');
   const banner = el('banner');
   const eaten = el('eaten');
   const bump = el('bump');
@@ -81,6 +84,7 @@ export function createHud(): Hud {
   let bumpSig = '';
   let onlineSig = '';
   let inviteSig = '';
+  let feedSig = '';
   const tags = new Map<string, HTMLElement>();
   const bubbles = new Map<string, HTMLElement>();
   /** 동물 놀기 배너를 숨길 시각(게임 시간) */
@@ -129,6 +133,14 @@ export function createHud(): Hud {
         onlineSig = netSig;
         online.textContent = netSig;
         online.hidden = netSig.length === 0;
+      }
+
+      // 들고 있는 동물 먹이
+      const feedTxt = g.feed > 0 ? `🥕 먹이 ${g.feed}` : '';
+      if (feedTxt !== feedSig) {
+        feedSig = feedTxt;
+        feedBox.textContent = feedTxt;
+        feedBox.hidden = feedTxt.length === 0;
       }
 
       // 같이타기 요청/응답 안내
@@ -213,13 +225,18 @@ export function createHud(): Hud {
       }
     },
     onEvent(e) {
-      if (e.type !== 'paradeStart' && e.type !== 'pet') return;
-      banner.textContent = e.type === 'pet' ? `🐾 ${e.animal}와(과) 놀았어요!` : `✨ ${e.label} 시작! ✨`;
+      if (e.type !== 'paradeStart' && e.type !== 'pet' && e.type !== 'feed') return;
+      banner.textContent =
+        e.type === 'pet'
+          ? `🐾 ${e.animal}와(과) 놀았어요!`
+          : e.type === 'feed'
+            ? `🥕 ${e.animal}에게 먹이를 줬어요! (남은 먹이 ${e.left})`
+            : `✨ ${e.label} 시작! ✨`;
       banner.hidden = false;
       banner.classList.remove('show');
       void banner.offsetWidth; // 애니메이션 재시작
       banner.classList.add('show');
-      petPending = e.type === 'pet';
+      petPending = e.type === 'pet' || e.type === 'feed';
     },
   };
 }

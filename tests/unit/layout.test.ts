@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, LAYOUT, RIDES, TRACKS, type Pt, type TrackId } from '../../src/config/balance';
+import { BALANCE, LAYOUT, RIDES, TRACKS, ZOO, type Pt, type TrackId } from '../../src/config/balance';
 
 const TRACK_IDS: readonly TrackId[] = ['coaster', 'kiddieCoaster', 'train', 'boat', 'waterslide'];
 import { MODELS } from '../../src/models';
@@ -85,6 +85,14 @@ describe('공원 배치', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('동물 농장 입구는 열려 있다(울타리·충돌체가 막지 않는다)', () => {
+    const zf = ZOO.fence;
+    const blocked = PARK.colliders.filter((c) => Math.abs(c.y - zf.y1) < 4 && Math.abs(c.x - zf.gateX) < zf.gateHalf - 2);
+    expect(blocked).toEqual([]);
+    // 먹이통도 설치되어 있다
+    expect(PARK.interactables.some((i) => i.kind === 'feed')).toBe(true);
   });
 
   it('시작 지점에는 아무것도 없다', () => {

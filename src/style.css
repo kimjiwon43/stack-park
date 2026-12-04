@@ -43,6 +43,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
   background: color-mix(in srgb, var(--ui-shade) 62%, transparent); font-size: 15px; font-style: normal;
   letter-spacing: 0.5px; pointer-events: none;
 }
+#feed {
+  position: absolute; left: 14px; top: 86px; padding: 5px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-shade) 62%, transparent); color: var(--ui-text);
+  font-size: 14px; font-style: normal; font-weight: 700; pointer-events: none;
+}
+
 #names { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 #names .tag {
   position: absolute; left: 0; top: 0; transform-origin: 50% 100%; padding: 2px 8px; border-radius: 999px;

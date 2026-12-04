@@ -101,6 +101,19 @@ export function fountain(): ModelDef {
   return still(b.build());
 }
 
+/** 동물 농장 먹이통: 나무 통 + 건초 + 당근 */
+export function feedBucket(): ModelDef {
+  const b = createBuilder(12, 12, 12);
+  b.cylinder(5.5, 5.5, 0, 5, 4.4, 'brown');
+  b.paint((_x, _y, z) => z === 0 || z === 5, 'darkBrown');
+  b.paint((x, _y, z) => z > 0 && z < 5 && (x === 1 || x === 10), 'darkBrown');
+  b.sphere(5.5, 5.5, 8, 3.6, 'sand');
+  b.paint((x, y, z) => z >= 7 && hash(x, y, z, 5) === 0, 'yellow');
+  b.box(7, 4, 7, 7, 5, 10, 'orange');
+  b.set(7, 4, 11, 'leaf');
+  return still(b.build());
+}
+
 export function balloon(): ModelDef {
   const b = createBuilder(5, 5, 14);
   b.sphere(2, 2, 10.5, 2.6, 'red');

@@ -108,9 +108,12 @@ export function buildPark(): Park {
   let zn = 0;
   for (let x = zf.x0; x <= zf.x1; x += zf.step) {
     add({ id: `zooFenceN${zn}`, model: 'fence', x, y: zf.y0, yaw: 0, r: zf.r });
-    add({ id: `zooFenceS${zn}`, model: 'fence', x, y: zf.y1, yaw: 0, r: zf.r });
+    // 남쪽 벽은 입구(게이트)를 비워 둔다
+    if (Math.abs(x - zf.gateX) > zf.gateHalf) add({ id: `zooFenceS${zn}`, model: 'fence', x, y: zf.y1, yaw: 0, r: zf.r });
     zn++;
   }
+  // 입구 먹이통(먹이 체험)
+  add({ id: 'feedStand', model: 'feedBucket', x: ZOO.feed.x, y: ZOO.feed.y, yaw: 0, r: ZOO.feed.r, interact: 'feed' });
   zn = 0;
   for (let y = zf.y0 + zf.step; y < zf.y1; y += zf.step) {
     add({ id: `zooFenceW${zn}`, model: 'fence', x: zf.x0, y, yaw: MATH.halfPi, r: zf.r });
@@ -292,8 +295,9 @@ export function buildPark(): Park {
   }
   // 음식 상호작용 지점(카운터·창구·피크닉 테이블) — 오브젝트와 별개 좌표
   for (const s of FOOD_SPOTS) interactables.push({ id: s.id, kind: s.kind, x: s.x, y: s.y, reach: s.reach });
-  // 동물 목장 관람 지점
+  // 동물 목장 관람 지점(울타리 밖)과 우리 안 동물(먹이 주기)
   for (const s of ZOO.spots) interactables.push({ id: s.id, kind: 'animal', x: s.x, y: s.y, reach: s.reach });
+  for (const a of ZOO.animals) interactables.push({ id: a.id, kind: 'animal', x: a.x, y: a.y, reach: ZOO.animalReach });
 
   return {
     objects,

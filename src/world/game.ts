@@ -10,7 +10,6 @@ import { BALANCE, FOOD_SPOTS, LAYOUT,
   type FoodItemDef,
   type FoodSpotDef,
   type InteractKind,
-  type ZooSpotDef,
   type ParadeTheme,
   type PendulumRide,
   type RideDef,
@@ -51,6 +50,7 @@ export type GameEvent =
   | { readonly type: 'stand'; readonly stand: StandKind; readonly x: number; readonly y: number }
   | { readonly type: 'order' | 'eat'; readonly food: string; readonly x: number; readonly y: number }
   | { readonly type: 'pet'; readonly animal: string; readonly x: number; readonly y: number }
+  | { readonly type: 'feed'; readonly animal: string; readonly left: number }
   | { readonly type: 'bump'; readonly mine: boolean; readonly x: number; readonly y: number }
   | { readonly type: 'netInvite'; readonly to: string; readonly rideId: string; readonly rideName: string }
   | { readonly type: 'netAccept'; readonly to: string; readonly rideId: string }
@@ -224,6 +224,8 @@ export interface Game {
   inviteOut: InviteOut | null;
   /** 내 머리 위 말풍선(채팅·안내) */
   say: { text: string; t: number } | null;
+  /** 들고 있는 동물 먹이 수 */
+  feed: number;
   /** 화면(안쪽 캔버스) 크기. 불꽃이 화면 공간이라 렌더가 알려 준다 */
   view: { w: number; h: number };
 }
@@ -233,7 +235,10 @@ const STAND_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(['balloon',
 const FOOD_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(['cafe', 'truck', 'picnic']);
 
 const FOOD_BY_ID = new Map<string, FoodSpotDef>(FOOD_SPOTS.map((s) => [s.id, s]));
-const ZOO_BY_ID = new Map<string, ZooSpotDef>(ZOO.spots.map((s) => [s.id, s]));
+const ZOO_BY_ID = new Map<string, { label: string }>([
+  ...ZOO.spots.map((s) => [s.id, { label: s.label }] as const),
+  ...ZOO.animals.map((a) => [a.id, { label: a.label }] as const),
+]);
 /** 푸드트럭 음식 모델 → 메뉴 정보(피크닉 테이블에서 손에 든 음식을 먹을 때) */
 const HAND_FOOD = new Map<ModelId, FoodItemDef>();
 for (const s of FOOD_SPOTS) if (s.kind === 'truck') for (const m of s.menu ?? []) HAND_FOOD.set(m.model, m);
@@ -295,6 +300,7 @@ export function createGame(): Game {
     invite: null,
     inviteOut: null,
     say: null,
+    feed: 0,
     meal: null,
     eatenToday: [],
     menuIndex: {},
@@ -579,10 +585,37 @@ function handleAnimal(g: Game, spotId: string): void {
   const spot = ZOO_BY_ID.get(spotId);
   if (!spot) return;
   const p = g.player;
+  const animal = ZOO.animals.find((a) => a.id === spotId);
+  const ax = animal ? animal.x : p.x;
+  const ay = animal ? animal.y : p.y;
+  if (g.feed > 0) {
+    // 먹이 주기: 동물 쪽에 하트가 피어오른다
+    g.feed--;
+    emitPop(g, 'heart', PALETTE.fxHeart, ax, ay, p.lift);
+    emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift);
+    emitPop(g, 'sparkle', PALETTE.fxStar, ax, ay, p.lift);
+    hop(p, BALANCE.player.stepHopVelocity);
+    g.events.push({ type: 'feed', animal: spot.label, left: g.feed });
+    return;
+  }
   emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift);
   emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
   hop(p, BALANCE.player.stepHopVelocity);
   g.events.push({ type: 'pet', animal: spot.label, x: p.x, y: p.y });
+  g.events.push({ type: 'notice', text: '입구 먹이통에서 먹이를 받으면 직접 먹여 줄 수 있어요' });
+}
+
+/** 입구 먹이통: 먹이를 한 번에 받는다 */
+function handleFeedStand(g: Game): void {
+  const p = g.player;
+  if (g.feed >= ZOO.feedPerVisit) {
+    g.events.push({ type: 'notice', text: `먹이가 이미 ${g.feed}개 있어요 · 동물에게 Space` });
+    return;
+  }
+  g.feed = ZOO.feedPerVisit;
+  emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
+  hop(p, BALANCE.player.stepHopVelocity);
+  g.events.push({ type: 'notice', text: `먹이 ${g.feed}개를 받았어요 · 동물에게 다가가 Space` });
 }
 
 /** 놀이기구 탑승 시작(요청으로 멀리서 같이 탈 때도 쓴다) */
@@ -745,6 +778,10 @@ function handleInteract(g: Game): void {
   }
   const it = g.nearest;
   if (!it) return;
+  if (it.kind === 'feed') {
+    handleFeedStand(g);
+    return;
+  }
   if (it.kind === 'animal') {
     handleAnimal(g, it.id);
     return;

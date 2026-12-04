@@ -4,7 +4,7 @@
 import { mascotBear, mascotBunny, player, visitorA, visitorB } from './defs/characters';
 import { floatCake, floatStar } from './defs/floats';
 import { castle, gate } from './defs/landmarks';
-import { bench, bush, balloon, cottonCandy, fence, flowerBed, fountain, lamp, tree } from './defs/props';
+import { bench, bush, balloon, cottonCandy, feedBucket, fence, flowerBed, fountain, lamp, tree } from './defs/props';
 import { carousel, ferrisWheel, teacups } from './defs/rides';
 import { balloonStand, cottonCandyCart, iceCreamCart } from './defs/stands';
 import { coasterCar, coasterCarBack, coasterRail, coasterPillar, trainEngine, trainCar, trainStation, swingShipBase, swingShipBoat, dropTowerBase, dropTowerSeats, chairSwing, rocketSpinner, bumperArena, bumperCarPink, bumperCarMint, bumperCarYellow, boatSwan, tunnelArch } from './defs/rides2';
@@ -44,6 +44,7 @@ export const MODELS = {
   bench: bench(),
   fence: fence(),          // 가로 12, 깊이 2 정도의 울타리 한 칸
   fountain: fountain(),
+  feedBucket: feedBucket(), // 동물 농장 먹이통
   balloon: balloon(),          // 손에 든 풍선(끈 포함)
   cottonCandy: cottonCandy(),  // 손에 든 솜사탕
   // ── rides2 (LANDS.md)

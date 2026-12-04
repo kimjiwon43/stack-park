@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, FOOD_SPOTS, LAYOUT, RIDES, RIDE_MOTION, type DriveRide, type DropRide, type FoodSpotDef, type RideKind } from '../../src/config/balance';
+import { BALANCE, FOOD_SPOTS, LAYOUT, RIDES, RIDE_MOTION, ZOO, type DriveRide, type DropRide, type FoodSpotDef, type RideKind } from '../../src/config/balance';
 import { queueSlots, rideSeats } from '../../src/systems/queue';
 import { createCamera, updateCamera } from '../../src/systems/camera';
 import { aliveCount, createParticles, pop } from '../../src/systems/particles';
@@ -221,6 +221,30 @@ describe('플레이 규칙', () => {
       maxLift = Math.max(maxLift, d.player.lift);
     }
     expect(maxLift).toBeGreaterThan(20);
+  });
+
+  it('동물 농장: 먹이를 받아 동물에게 직접 먹일 수 있다', () => {
+    const g = createGame();
+    expect(g.feed).toBe(0);
+
+    const stand = PARK.interactables.find((i) => i.kind === 'feed');
+    if (!stand) throw new Error('feed stand');
+    g.player.x = stand.x;
+    g.player.y = stand.y + stand.reach - 2;
+    step(g, 0.1);
+    expect(g.prompt?.kind).toBe('feed');
+    step(g, 0.1, {}, { interact: true });
+    expect(g.feed).toBe(ZOO.feedPerVisit);
+
+    const deer = PARK.interactables.find((i) => i.id === 'animalDeer');
+    if (!deer) throw new Error('deer');
+    g.player.x = deer.x;
+    g.player.y = deer.y + 12;
+    step(g, 0.1);
+    expect(g.prompt?.kind).toBe('animal');
+    step(g, 0.1, {}, { interact: true });
+    expect(g.feed).toBe(ZOO.feedPerVisit - 1);
+    expect(g.events.some((e) => e.type === 'feed')).toBe(true);
   });
 
   it('소품 앞에서 막힌다: 카페 테이블을 뚫고 지나갈 수 없다', () => {

@@ -40,7 +40,7 @@ export type StandKind = 'balloon' | 'cottonCandy' | 'iceCream';
 /** 음식 상호작용: 식당 카운터 / 푸드트럭 창구 / 피크닉 테이블 */
 export type FoodSpotKind = 'cafe' | 'truck' | 'picnic';
 /** 동물 울타리에서 동물과 놀기 */
-export type ZooKind = 'animal';
+export type ZooKind = 'animal' | 'feed';
 export type InteractKind = RideKind | StandKind | FoodSpotKind | ZooKind;
 
 export const RIDE_MOTION: Readonly<Record<RideKind, RideMotion>> = {
@@ -731,6 +731,7 @@ export const TRACKS: Readonly<Record<TrackId, TrackDef>> = {
 // ── 동물 목장(울타리 안 동물 구경) ─────────────────────
 export interface ZooAnimalDef {
   readonly id: string;
+  readonly label: string;
   readonly model: ModelId;
   readonly x: number;
   readonly y: number;
@@ -748,13 +749,18 @@ export interface ZooSpotDef {
 
 export const ZOO = {
   /** 울타리 사각형 · 칸 크기 · 기둥 충돌 반지름 */
-  fence: { x0: 648, y0: 716, x1: 818, y1: 826, step: 12, r: 4 },
+  fence: { x0: 648, y0: 716, x1: 818, y1: 826, step: 12, r: 4, gateX: 733, gateHalf: 16 },
   /** 동물이 서 있는 자리(우리 안) */
   animals: [
-    { id: 'animalDeer', model: 'deer', x: 678, y: 760, yaw: 0 },
-    { id: 'animalSheep', model: 'sheep', x: 734, y: 786, yaw: -0.4 },
-    { id: 'animalGoat', model: 'goat', x: 788, y: 754, yaw: 0.5 },
+    { id: 'animalDeer', label: '사슴', model: 'deer', x: 678, y: 760, yaw: 0 },
+    { id: 'animalSheep', label: '양', model: 'sheep', x: 734, y: 786, yaw: -0.4 },
+    { id: 'animalGoat', label: '염소', model: 'goat', x: 788, y: 754, yaw: 0.5 },
   ] as readonly ZooAnimalDef[],
+  /** 우리 안 동물과 먹이를 주는 거리 */
+  animalReach: 30,
+  /** 입구 먹이통 위치와 한 번에 받는 먹이 수 */
+  feed: { x: 686, y: 806, reach: 22, r: 4 },
+  feedPerVisit: 5,
   /** 울타리 바로 밖 관람 지점 */
   spots: [
     { id: 'zooDeer', label: '사슴', x: 678, y: 840, reach: 26 },
@@ -900,6 +906,7 @@ export const LAYOUT: Layout = {
     { x: 745, y: 480, r: 112, kind: 'path' }, // 갤럭시 광장
     { x: 700, y: 660, r: 52, kind: 'path' }, // 범퍼카 광장
     { x: 470, y: 304, r: 44, kind: 'path' }, // 항구 데크(호수 남서쪽)
+    { x: 733, y: 812, r: 20, kind: 'path' }, // 동물 농장 입구
     { x: 565, y: 255, r: 74, kind: 'water' }, // 항구 호수
     { x: 245, y: 300, r: 62, kind: 'path' }, // 숲 광장
     { x: 500, y: 800, r: 82, kind: 'path' }, // 푸드트럭 거리
@@ -998,7 +1005,7 @@ export const LAYOUT: Layout = {
     // 워터 슬라이드 타워
     { id: 'waterSlideTower', model: 'waterSlideTower', x: 96, y: 600, yaw: 0, r: 20 },
     // 동물 목장 우리 안의 동물들
-    ...ZOO.animals.map((a) => ({ id: a.id, model: a.model, x: a.x, y: a.y, yaw: a.yaw, r: 0 })),
+    ...ZOO.animals.map((a) => ({ id: a.id, model: a.model, x: a.x, y: a.y, yaw: a.yaw, r: 5 })),
   ],
   blockers: [{ x: 565, y: 255, r: 74 }],
   fence: { x0: 40, y0: 40, x1: 960, y1: 940, step: 16, gateX: 500, gateHalf: 46, r: 0 },
