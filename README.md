@@ -105,6 +105,16 @@ tests/unit/    게임 로직·레이아웃·퍼레이드 계약 테스트
 - **Freebuff Sites**: `deploy.json` + `deploy/worker.js`로 `dist`를 서빙
 - **GitHub Pages**: https://kimjiwon43.github.io/stack-park/ — `.github/workflows/deploy.yml`이 `master` 푸시마다 빌드해 자동 배포
   (저장소 Settings → Pages → Source = “GitHub Actions”)
+- **온라인(같이 놀기)**: 릴레이 서버가 필요하다. `Dockerfile` + `render.yaml`을 넣어 두었으니 Render에서
+  저장소를 연결하면 `https://<이름>.onrender.com` 하나로 게임과 채팅·같이타기까지 동작한다.
+  이미 열려 있는 정적 페이지에서 외부 릴레이에 붙고 싶으면 `?relay=wss://<릴레이주소>`를 붙이면 된다.
+
+## 📱 모바일
+
+- 폰에서 열면 터치 기기로 판단해 가상 조이스틱(왼쪽)과 버튼(오른쪽: 타기 · ↺ ↻ · 시간 · 전체 · 같이 · 대화 · 수락 · 거절)이 뜬다.
+- 데스크톱에서 모바일 화면을 확인하려면 `?touch=1`, 끄려면 `?touch=0`.
+- 배너·힌트는 safe-area를 피해 배치되고, 모든 버튼은 44px 이상이라 손가락으로 눌린다.
+  자세한 동작은 `src/ui/touch.ts`(입력), `src/ui/Button.ts`(탭 처리), `src/style.css`(`body.touch` 블록).
 
 ## 📜 코드 규칙(요약)
 

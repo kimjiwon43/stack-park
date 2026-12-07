@@ -1,0 +1,10 @@
+# Render 배포 청사진 — 저장소를 Render 에 연결하면 이 파일로 서비스가 만들어진다.
+# 무료 티어는 15분 정도 접속이 없으면 잠들고, 첫 접속에 20~30초가 걸린다.
+services:
+  - type: web
+    name: stack-park
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/status
+    autoDeploy: true

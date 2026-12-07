@@ -55,9 +55,13 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   let fails = 0;
   let gaveUp = false;
 
+  // ?relay=wss://어딘가 로 다른 곳에 호스팅한 릴레이에 붙을 수 있다(정적 페이지 + 외부 릴레이)
+  const relay = (params.get('relay') ?? '').replace(/\/+$/, '');
+  const tail = `?room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
   const url = (): string => {
+    if (relay.length > 0) return `${relay}/ws${tail}`;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${proto}://${location.host}/ws?room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}`;
+    return `${proto}://${location.host}/ws${tail}`;
   };
 
   const sendRaw = (obj: Record<string, unknown>): void => {
