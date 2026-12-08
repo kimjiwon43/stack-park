@@ -13,6 +13,9 @@ export interface AudioFrame {
 
 export function linkAudio(audio: Audio, bus: EventBus<GameEvent>, game: Game, target: Window): AudioFrame {
   audio.setTimeOfDay(TIME_OF[game.cycle.phase]);
+  // 폰·태블릿: 손가락으로 만지거나 뗄 때(브라우저가 '사용자 조작'으로 인정하는 순간)에도 소리를 깨운다.
+  // 키보드가 없는 기기는 이 경로로만 오디오가 열린다(G-09)
+  for (const type of ['pointerup', 'touchend', 'click'] as const) target.addEventListener(type, () => audio.unlock(), { capture: true });
   target.addEventListener('keydown', (e) => {
     audio.unlock();
     if (e.repeat) return;
