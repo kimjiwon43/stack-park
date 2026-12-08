@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
 #app { position: fixed; inset: 0; font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif; color: var(--ui-text); user-select: none;
   font-style: italic; font-weight: 800; }
 .retro, #clock, #banner, #prompt { text-shadow: 2px 2px 0 var(--ui-pink), 4px 4px 0 var(--ui-cyan); }
-#game { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+#game { position: absolute; left: 0; top: 0; }
 
 #clock {
   position: absolute; top: 14px; left: 14px; padding: 6px 14px; border-radius: 999px;
@@ -259,3 +259,16 @@ body.zmode #hint { display: none; }
 .pad-menu[hidden] { display: none; }
 .pad-menu .menu-item { position: static; border-radius: 12px; min-height: 48px; font-size: 13px; white-space: pre-line; line-height: 1.2; padding: 4px 6px; }
 body.touch #prompt { pointer-events: auto; cursor: pointer; padding: 10px 16px; font-size: 15px; }
+
+/* 시간대 고르기(왼쪽 위): 오전 · 노을 · 저녁 */
+#tsel { position: absolute; left: 12px; top: 56px; display: flex; gap: 6px; z-index: 5; }
+#tsel .pad-btn { min-width: 0; min-height: 36px; padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+#tsel .pad-btn.cur { background: var(--ui-cyan); color: var(--ui-shade); }
+body.touch #tsel { top: 54px; left: 8px; gap: 4px; }
+body.touch #tsel .pad-btn { min-height: 40px; padding: 4px 8px; font-size: 12px; }
+
+/* 같이 탈래요? 버튼은 항상 보인다(점프 위) */
+.pad-actions .pad-btn[data-k='invite'] { width: 60px; height: 60px; right: calc(14px + env(safe-area-inset-right)); bottom: calc(194px + env(safe-area-inset-bottom)); font-size: 12px; background: color-mix(in srgb, var(--ui-pink) 55%, var(--ui-shade)); }
+.pad-menu { bottom: calc(262px + env(safe-area-inset-bottom)); }
+/* 더블탭 확대 방지 */
+html, body { touch-action: manipulation; }

@@ -2,7 +2,6 @@
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
 import { BALANCE, MATH } from '../config/balance';
 import { noIntent, type Intent } from '../systems/intent';
-import type { Phase } from '../systems/dayCycle';
 import { bindDrag, bindTap, createButton } from './Button';
 
 export interface TouchPad {
@@ -41,6 +40,7 @@ export function mergeIntent(a: Intent, b: Intent | null): Intent {
     jump: Boolean(a.jump || b.jump),
     fire: Boolean(a.fire || b.fire),
     ...(b.phase ? { phase: b.phase } : a.phase ? { phase: a.phase } : {}),
+    ...(a.noBounce || b.noBounce ? { noBounce: true } : {}),
   };
 }
 
@@ -77,7 +77,6 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
   let accept = false;
   let decline = false;
   let overview = false;
-  let phase: Phase | undefined;
 
   const moveStick = (e: PointerEvent): void => {
     const r = stick.getBoundingClientRect();
@@ -118,8 +117,9 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
   add('fire', '쏘기', { onHold: (held) => (fire = held) });
   add('dash', '대시', { onTap: () => (dash = true) });
   add('jump', '점프', { onTap: () => (jump = true) });
+  add('invite', '같이\n탈래요?', { onTap: () => (invite = true) });
 
-  // 더보기(⋯): 시간대 고르기 · 같이 타기 · 전체 보기 · 대화. 평소엔 접어 둬서 화면이 깔끔하다
+  // 더보기(⋯): 같이 타기 · 수락/거절 · 전체 보기 · 대화. 평소엔 접어 둬서 화면이 깔끔하다
   const menu = document.createElement('div');
   menu.className = 'pad-menu';
   menu.hidden = true;
@@ -136,10 +136,6 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
       },
     }).el.className = 'pad-btn menu-item';
   };
-  item('☀ 낮', () => (phase = 'day'));
-  item('🌇 노을', () => (phase = 'dusk'));
-  item('🌙 저녁\n(좀비 없음)', () => (phase = 'night'));
-  item('🙋 같이 탈래요?', () => (invite = true));
   item('✅ 수락', () => (accept = true));
   item('❌ 거절', () => (decline = true));
   item('🗺 전체 보기', () => (overview = true));
@@ -148,7 +144,7 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
 
   return {
     read(): Intent {
-      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire, invite, accept, decline, overview, ...(phase ? { phase } : {}) };
+      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire, invite, accept, decline, overview, noBounce: true };
       interact = false;
       dash = false;
       jump = false;
@@ -156,7 +152,6 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
       accept = false;
       decline = false;
       overview = false;
-      phase = undefined;
       return out;
     },
     attachPrompt(el: HTMLElement): void {

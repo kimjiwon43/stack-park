@@ -7,6 +7,7 @@ import { createClock } from './systems/clock';
 import { createEventBus } from './systems/eventBus';
 import { createChat } from './ui/chat';
 import { bindHold } from './ui/Button';
+import { createTimeSelect } from './ui/timeSelect';
 import { createHud } from './ui/hud';
 import { createInput } from './ui/input';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
@@ -25,6 +26,7 @@ export function boot(): void {
   const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
   document.body.classList.toggle('touch', touch !== null);
   const hud = createHud();
+  const timeSel = createTimeSelect(app);
   const promptEl = document.getElementById('prompt');
   if (touch && promptEl) touch.attachPrompt(promptEl);
   const clock = createClock();
@@ -47,6 +49,8 @@ export function boot(): void {
   };
   fit();
   window.addEventListener('resize', fit);
+  // 모바일 더블탭·핀치로 페이지가 확대되어 돌아오지 않는 문제 방지
+  for (const ev of ['gesturestart', 'dblclick'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
   let paused = document.hidden;
   let last = -1;
@@ -65,7 +69,10 @@ export function boot(): void {
     const touchIntent = touch ? touch.read() : null;
     // 키보드의 Space/J 소리는 audioLink 가 내고, 화면 버튼은 여기서 같은 소리를 낸다
     if (touchIntent?.interact) audio.sfx('interact');
-    const raw = mergeIntent(input.read(), touchIntent);
+    const merged = mergeIntent(input.read(), touchIntent);
+    const picked = timeSel.take();
+    const raw = picked ? { ...merged, phase: picked } : merged;
+    timeSel.update(game.cycle.phase);
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);
     if (game.threat !== lastThreat) {

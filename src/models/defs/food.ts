@@ -679,3 +679,49 @@ export function plateMushroomPie(): ModelDef {
   b.set(1, 3, 3, 'white').set(5, 2, 3, 'white').set(3, 5, 3, 'white').set(3, 3, 4, 'white').set(4, 2, 4, 'white');
   return still(b.build());
 }
+
+/** 아이스크림 콘 5×5×9: 와플 콘 + 딸기·민트 두 스쿱 + 체리 */
+export function iceCreamCone(): ModelDef {
+  const b = createBuilder(5, 5, 9);
+  cone(b, 2, 2, 0, 3, 0.6, 2.2, 'sand');
+  b.paint((x, y, z) => z <= 3 && (x + y + z) % 2 === 0, 'orange');
+  ellipsoid(b, 2, 2, 4.5, 2.4, 2.4, 1.6, 'pink');
+  ellipsoid(b, 2, 2, 6.5, 1.9, 1.9, 1.4, 'mint');
+  b.set(2, 2, 8, 'red').set(1, 3, 5, 'white').set(3, 1, 6, 'white');
+  return still(b.build());
+}
+
+/** 타코 7×4×5: 노란 반달 껍질 + 상추·토마토·치즈 */
+export function taco(): ModelDef {
+  const b = createBuilder(7, 4, 5);
+  b.box(0, 1, 0, 6, 2, 0, 'yellow');
+  b.box(0, 0, 1, 6, 0, 3, 'yellow');
+  b.box(0, 3, 1, 6, 3, 3, 'yellow');
+  b.box(1, 1, 1, 5, 2, 2, 'leaf');
+  for (let x = 1; x <= 5; x++) b.set(x, 1 + (x % 2), 3, x % 2 === 0 ? 'red' : 'orange');
+  b.set(3, 1, 4, 'lime').set(2, 2, 4, 'white');
+  return still(b.build());
+}
+
+/** 도넛 5×5×3: 분홍 글레이즈 + 스프링클 */
+export function donut(): ModelDef {
+  const b = createBuilder(5, 5, 3);
+  for (let y = 0; y < 5; y++)
+    for (let x = 0; x < 5; x++) {
+      const d = Math.hypot(x - 2, y - 2);
+      if (d < 0.9 || d > 2.5) continue;
+      b.set(x, y, 0, 'sand').set(x, y, 1, 'pink');
+      if (hash(x, y, 2, 3) === 0) b.set(x, y, 2, 'white');
+      else if (hash(x, y, 2, 3) === 1) b.set(x, y, 2, 'yellow');
+    }
+  return still(b.build());
+}
+
+/** 팝콘 5×5×7: 빨강·흰 줄무늬 컵 + 팝콘 */
+export function popcorn(): ModelDef {
+  const b = createBuilder(5, 5, 7);
+  b.box(0, 0, 0, 4, 4, 3, 'white');
+  b.paint((x, y, z) => z <= 3 && (x + y) % 2 === 0, 'red');
+  for (let z = 4; z <= 6; z++) for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (hash(x, y, z, 5) !== 0 && Math.hypot(x - 2, y - 2) <= 2.6 - (z - 4) * 0.5) b.set(x, y, z, hash(x, y, z, 2) === 0 ? 'yellow' : 'cream');
+  return still(b.build());
+}

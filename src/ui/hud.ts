@@ -1,5 +1,5 @@
 // HUD(DOM): 시간대 아이콘, 조작 안내 한 줄, 상호작용 말풍선, 퍼레이드 배너.
-import { BALANCE, RIDE_LABEL, type InteractKind, type RideKind } from '../config/balance';
+import { BALANCE, FOOD_SPOTS, RIDE_LABEL, type InteractKind, type RideKind } from '../config/balance';
 import { PALETTE } from '../config/palette';
 import type { Phase } from '../systems/dayCycle';
 import { rideSeats } from '../systems/queue';
@@ -53,6 +53,12 @@ function promptText(g: Game, kind: InteractKind | 'alight'): string {
     return chargeReady(ch)
       ? `Space: ⚡ ${RIDE_LABEL[ch.kind]} 필살 탑승!`
       : `Space: 🎢 ${RIDE_LABEL[ch.kind]} 안전 탑승 (무적 · 충전 ${Math.floor(chargeFrac(ch) * BALANCE.zombie.hud.percent)}%)`;
+  }
+  if (kind === 'truck') {
+    const spot = FOOD_SPOTS.find((s) => s.id === g.nearest?.id);
+    const menu = spot?.menu ?? [];
+    const item = menu[(g.menuIndex[spot?.id ?? ''] ?? 0) % Math.max(1, menu.length)];
+    if (item) return `Space: ${item.icon} ${item.name} 사 먹기`;
   }
   if (kind === 'animal' && g.feed > 0) return `Space: 먹이 주기 (남은 먹이 ${g.feed})`;
   const ride = kind in RIDE_LABEL ? g.rides.find((r) => r.id === g.nearest?.id) : undefined;

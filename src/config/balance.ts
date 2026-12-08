@@ -326,7 +326,7 @@ export const BALANCE = {
   rng: { seed: 20261204, mul: 1664525, add: 1013904223, mod: 4294967296 },
 
   // ── 화면 ─────────────────────────────────────────────
-  view: { targetW: 440, targetH: 248, centerY: 0.54, minScale: 1 },
+  view: { softUpscale: true, targetW: 440, targetH: 248, centerY: 0.54, minScale: 1 },
   hud: { petBannerMs: 1800 },
 
   // ── 모바일 터치 조작 ─────────────────────────────
@@ -890,10 +890,10 @@ export const FOOD_SPOTS: readonly FoodSpotDef[] = [
     menu: [plate('plateTea', '버섯 차', '🍵'), plate('plateMushroomPie', '버섯 파이', '🥧')],
   },
   // ── 푸드트럭 6대: 창구에서 사서 손에 들고 다닌다 ──
-  { id: 'burgerTruckWindow', kind: 'truck', label: '버거 트럭', x: 418, y: 690, reach: F.reachTruck, menu: [hand('burger', '버거', '🍔')] },
-  { id: 'bobaTruckWindow', kind: 'truck', label: '버블티 트럭', x: 418, y: 760, reach: F.reachTruck, menu: [hand('bobaTea', '버블티', '🧋')] },
-  { id: 'crepeTruckWindow', kind: 'truck', label: '크레페 트럭', x: 418, y: 830, reach: F.reachTruck, menu: [hand('crepe', '크레페', '🥞')] },
-  { id: 'churroTruckWindow', kind: 'truck', label: '츄러스 트럭', x: 582, y: 690, reach: F.reachTruck, menu: [hand('churro', '츄러스', '🥖')] },
+  { id: 'burgerTruckWindow', kind: 'truck', label: '버거 트럭', x: 418, y: 690, reach: F.reachTruck, menu: [hand('burger', '버거', '🍔'), hand('taco', '타코', '🌮')] },
+  { id: 'bobaTruckWindow', kind: 'truck', label: '버블티 트럭', x: 418, y: 760, reach: F.reachTruck, menu: [hand('bobaTea', '버블티', '🧋'), hand('iceCreamCone', '아이스크림', '🍦')] },
+  { id: 'crepeTruckWindow', kind: 'truck', label: '크레페 트럭', x: 418, y: 830, reach: F.reachTruck, menu: [hand('crepe', '크레페', '🥞'), hand('donut', '도넛', '🍩')] },
+  { id: 'churroTruckWindow', kind: 'truck', label: '츄러스 트럭', x: 582, y: 690, reach: F.reachTruck, menu: [hand('churro', '츄러스', '🥖'), hand('popcorn', '팝콘', '🍿')] },
   { id: 'hotdogTruckWindow', kind: 'truck', label: '핫도그 트럭', x: 582, y: 760, reach: F.reachTruck, menu: [hand('hotdog', '핫도그', '🌭')] },
   { id: 'takoyakiTruckWindow', kind: 'truck', label: '타코야키 트럭', x: 582, y: 830, reach: F.reachTruck, menu: [hand('takoyaki', '타코야키', '🐙')] },
   // ── 피크닉 테이블 6곳: 손에 든 음식을 여기서 먹는다 ──

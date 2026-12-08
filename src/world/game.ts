@@ -832,7 +832,7 @@ function requestTogether(g: Game): void {
   }
   const npc = nearestVisitor(g, V.askReach);
   if (!npc) {
-    g.events.push({ type: 'notice', text: '방문객이나 놀이기구 가까이에서 C 를 눌러 같이 타자고 물어보세요!' });
+    g.events.push({ type: 'notice', text: '방문객이나 놀이기구 가까이에서 「같이 탈래요?」(C)를 눌러 같이 타자고 물어보세요!' });
     return;
   }
   const reply = g.rng.pick(BUDDY_REPLIES);
@@ -931,8 +931,14 @@ function handleFood(g: Game, spotId: string): void {
   if (!spot) return;
 
   if (spot.kind === 'truck') {
-    const item = (spot.menu ?? [])[0];
-    if (!item || p.held.length >= BALANCE.player.heldMax) return;
+    const menu = spot.menu ?? [];
+    const mi = g.menuIndex[spot.id] ?? 0;
+    const item = menu[mi % Math.max(1, menu.length)];
+    if (!item || p.held.length >= BALANCE.player.heldMax) {
+      if (item) g.events.push({ type: 'notice', text: '손이 가득 찼어요 · 피크닉 테이블에서 앉아서 먼저 먹어요' });
+      return;
+    }
+    g.menuIndex[spot.id] = (mi + 1) % menu.length;
     p.held.push(item.model);
     hop(p, BALANCE.player.hopVelocity);
     emitPop(g, 'star', PALETTE.fxStar, p.x, p.y, p.lift);
@@ -1003,7 +1009,7 @@ function bouncePlayer(g: Game): void {
   emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
 }
 
-function handleInteract(g: Game): void {
+function handleInteract(g: Game, bounce = true): void {
   if (g.mode.kind === 'eating') return;
   if (g.mode.kind === 'queuing') {
     // 줄에서 빠져나온다
@@ -1017,7 +1023,7 @@ function handleInteract(g: Game): void {
   }
   const it = g.nearest;
   if (!it) {
-    bouncePlayer(g);
+    if (bounce) bouncePlayer(g);
     return;
   }
   if (it.kind === 'feed') {
@@ -1442,7 +1448,7 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   if (intent.accept) acceptInvite(g);
   if (intent.decline) declineInvite(g);
   tickInvite(g, dt);
-  if (intent.interact && !zombieInteract(g)) handleInteract(g);
+  if (intent.interact && !zombieInteract(g)) handleInteract(g, !intent.noBounce);
   if (intent.jump) bouncePlayer(g);
 
   // 한밤의 소동(좀비·가로등·필살기) — 플레이어 이동 전에 돌려 넉백·부활 위치를 반영한다

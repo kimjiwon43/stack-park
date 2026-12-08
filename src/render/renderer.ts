@@ -43,6 +43,9 @@ export class Renderer {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2D 컨텍스트를 만들 수 없다');
     this.ctx = ctx;
+    // 확대할 때 도트를 살짝 부드럽게 보간한다(?soft=0 이면 또렷한 도트)
+    const soft = BALANCE.view.softUpscale && new URLSearchParams(window.location.search).get('soft') !== '0';
+    canvas.style.imageRendering = soft ? 'auto' : 'pixelated';
     this.floor = buildFloor();
     const rng = createRng(BALANCE.rng.seed);
     for (let i = 0; i < BALANCE.stars.count; i++) {

@@ -26,6 +26,8 @@ export interface Intent {
   jump?: boolean;
   /** 모바일 메뉴: 시간대를 바로 고른다(낮·노을·저녁). 저녁은 좀비 없이 시작한다 */
   phase?: Phase;
+  /** 모바일 「타기/받기」: 빈 곳에서는 점프하지 않는다(점프는 따로 버튼) */
+  noBounce?: boolean;
   /** X / K / 마우스 클릭: 직접 발사 — 눌러야만 나간다(가까운 좀비가 있으면 그쪽, 없으면 바라보는 방향) */
   fire?: boolean;
 }

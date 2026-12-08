@@ -1,4 +1,5 @@
 // 키보드 입력 → Intent. DOM 은 여기서만 만진다. 클릭 입력은 이번 범위 밖(키보드 전용).
+import type { Phase } from '../systems/dayCycle';
 import type { Intent } from '../systems/intent';
 
 const KEYS = {
@@ -17,6 +18,7 @@ const DECLINE = 'KeyN';
 const OVERVIEW = 'KeyF';
 const ZOMBIE = 'KeyZ';
 const JUMP = 'KeyJ';
+const PHASE_KEYS = { Digit1: 'day', Digit2: 'dusk', Digit3: 'night' } as const;
 const DASH_KEYS = ['ShiftLeft', 'ShiftRight'] as const;
 const FIRE_KEYS = ['KeyX', 'KeyK'] as const;
 
@@ -37,7 +39,8 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
   let dash = false;
   let jump = false;
   let fireTap = false;
-  const handled = new Set<string>([...Object.values(KEYS).flat(), INTERACT, SKIP, INVITE, ACCEPT, DECLINE, OVERVIEW, ZOMBIE, JUMP, ...DASH_KEYS, ...FIRE_KEYS]);
+  let phase: Phase | undefined;
+  const handled = new Set<string>([...Object.values(KEYS).flat(), INTERACT, SKIP, INVITE, ACCEPT, DECLINE, OVERVIEW, ZOMBIE, JUMP, ...DASH_KEYS, ...FIRE_KEYS, ...Object.keys(PHASE_KEYS)]);
 
   target.addEventListener('keydown', (e) => {
     if (isChatOpen()) return; // 채팅 입력 중에는 게임 키를 받지 않는다
@@ -53,6 +56,7 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
     if (e.code === OVERVIEW) overview = true;
     if (e.code === ZOMBIE) zombie = true;
     if (e.code === JUMP) jump = true;
+    if (e.code in PHASE_KEYS) phase = PHASE_KEYS[e.code as keyof typeof PHASE_KEYS];
     if (e.code === DASH_KEYS[0] || e.code === DASH_KEYS[1]) dash = true;
     if (e.code === FIRE_KEYS[0] || e.code === FIRE_KEYS[1]) fireTap = true;
   });
@@ -76,6 +80,7 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
         dash = false;
         jump = false;
         fireTap = false;
+        phase = undefined;
         return { moveX: 0, moveY: 0, rotate: 0, interact: false, skipTime: false, invite: false, accept: false, decline: false, overview: false, zombie: false, dash: false, jump: false, fire: false };
       }
       const intent: Intent = {
@@ -92,7 +97,9 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
         dash,
         jump,
         fire: fireTap || any(FIRE_KEYS) > 0,
+        ...(phase ? { phase } : {}),
       };
+      phase = undefined;
       interact = false;
       skip = false;
       invite = false;
