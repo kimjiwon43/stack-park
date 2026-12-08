@@ -3,10 +3,13 @@
 // 그래프: 레이어 버스 → 음악 버스 → 마스터 → 리미터(컴프레서) → 출력
 //         레이어 버스 → 리버브 센드 → 컨볼버 → 음악 버스
 //         효과음 버스 → 마스터
-import { AUDIO, LAYERS, SFX, SFX_KEYS, type Layer, type SfxKey } from '../config/audio';
+import { AMBIENCE, AUDIO, LAYERS, RIDE_SOUND, SFX_KEYS, type Layer, type Mood, type SfxKey } from '../config/audio';
+import type { RideKind } from '../config/balance';
+import { startBeds, type BedGroup } from './beds';
+import { createHitScheduler, type HitScheduler } from './hits';
 import type { Scheduled } from './sequencer';
 import * as synth from './synth';
-import { sfxLimit } from './theory';
+import { sfxLayersFor, sfxLimit, sfxMoodPitch } from './theory';
 import type { MusicEvent } from './score';
 
 export interface Engine {
@@ -17,6 +20,17 @@ export interface Engine {
   setMuted(muted: boolean): void;
   schedule(items: readonly Scheduled[]): void;
   sfx(key: SfxKey): void;
+  /** 앰비언스·동작 음색을 이 분위기로 크로스페이드 */
+  setMood(mood: Mood): void;
+  /** 탑승 시작(루프·스팅·덕킹) / null 이면 종료 스팅 후 정지 */
+  setRide(kind: RideKind | null): void;
+  /** 매 프레임: 앰비언스·탑승 루프의 히트 스케줄 */
+  tick(): void;
+}
+
+interface Scape {
+  readonly group: BedGroup;
+  readonly sched: HitScheduler;
 }
 
 function makeNoise(ctx: BaseAudioContext): AudioBuffer {
@@ -62,6 +76,12 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
   const sfxBus = ctx.createGain();
   sfxBus.gain.value = AUDIO.volume.sfx;
   sfxBus.connect(master);
+  const ambBus = ctx.createGain();
+  ambBus.gain.value = AUDIO.ambience.volume;
+  ambBus.connect(master);
+  const rideBus = ctx.createGain();
+  rideBus.gain.value = AUDIO.ride.volume;
+  rideBus.connect(master);
 
   // 효과음용 울림(보스 으르렁·정화 차임 등 wet 센드가 있는 소리만). 임펄스는 음악 리버브와 공유
   const sfxWetIn = ctx.createGain();
@@ -125,6 +145,41 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
 
   const tau = AUDIO.volume.crossfadeSec / AUDIO.volume.crossfadeTauDiv;
 
+  // ── 앰비언스 · 탑승 루프 ──
+  let mood: Mood = 'day';
+  let amb: Scape | null = null;
+  let ride: (Scape & { kind: RideKind; startedAt: number }) | null = null;
+  const ambTau = AUDIO.ambience.fadeSec / AUDIO.volume.crossfadeTauDiv;
+
+  const playHits = (hits: ReturnType<HitScheduler['advance']>, dest: AudioNode) => {
+    for (const h of hits) for (const layer of h.layers) synth.sfxLayer(rig, dest, layer, h.time, h.pitch, sfxWetIn);
+  };
+  const setDuck = (music: number, ambience: number, timeConst: number) => {
+    const at = ctx.currentTime;
+    musicBus.gain.setTargetAtTime(AUDIO.volume.music * music, at, timeConst);
+    ambBus.gain.setTargetAtTime(AUDIO.ambience.volume * ambience, at, timeConst);
+  };
+  const stopRide = (withSting: boolean) => {
+    if (!ride) return;
+    const now = ctx.currentTime;
+    ride.group.out.gain.setTargetAtTime(0, now, AUDIO.ride.fadeTau);
+    ride.group.stopAt(now + AUDIO.ride.stopPadSec);
+    if (withSting && ctx.state === 'running') for (const layer of RIDE_SOUND[ride.kind].end) synth.sfxLayer(rig, rideBus, layer, now, 1, sfxWetIn);
+    ride = null;
+    setDuck(1, 1, AUDIO.ride.releaseTau);
+  };
+  const startRide = (kind: RideKind) => {
+    const now = ctx.currentTime;
+    const spec = RIDE_SOUND[kind];
+    const group = startBeds(rig, rideBus, spec.loop.beds, now);
+    group.out.gain.setTargetAtTime(1, now, AUDIO.ride.fadeTau);
+    const sched = createHitScheduler(spec.loop.hits, Math.random);
+    sched.start(now);
+    ride = { kind, group, sched, startedAt: now };
+    if (ctx.state === 'running') for (const layer of spec.sting) synth.sfxLayer(rig, rideBus, layer, now, 1, sfxWetIn);
+    setDuck(spec.duck.music, spec.duck.ambience, AUDIO.ride.duckTau);
+  };
+
   return {
     now: () => ctx.currentTime,
     running: () => ctx.state === 'running',
@@ -153,14 +208,46 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
       // 동시 재생 수·연속 재생 간격 제한
       const limit = sfxLimit(key);
       if (slot.ends.length >= limit.maxVoices || now - slot.last < limit.minGapSec) return;
-      const pitch = 1 + (Math.random() - AUDIO.half) * AUDIO.sfx.pitchSpan;
+      const pitch = (1 + (Math.random() - AUDIO.half) * AUDIO.sfx.pitchSpan) * sfxMoodPitch(key, mood);
       let length = 0;
-      for (const layer of SFX[key]) {
+      for (const layer of sfxLayersFor(key, mood)) {
         synth.sfxLayer(rig, sfxBus, layer, now, pitch, sfxWetIn);
         length = Math.max(length, layer.at + layer.dur);
       }
       slot.ends.push(now + length);
       slot.last = now;
+    },
+    setMood(next) {
+      if (amb && next === mood) return;
+      mood = next;
+      const now = ctx.currentTime;
+      if (amb) {
+        amb.group.out.gain.setTargetAtTime(0, now, ambTau);
+        amb.group.stopAt(now + AUDIO.ambience.fadeSec * AUDIO.ambience.stopFadeMult);
+      }
+      const scape = AMBIENCE[next];
+      const group = startBeds(rig, ambBus, scape.beds, now);
+      group.out.gain.setTargetAtTime(1, now, ambTau);
+      const sched = createHitScheduler(scape.hits, Math.random);
+      sched.start(now);
+      amb = { group, sched };
+    },
+    setRide(kind) {
+      if (ride && ride.kind === kind) return;
+      if (kind === null) {
+        stopRide(true);
+        return;
+      }
+      stopRide(false);
+      startRide(kind);
+    },
+    tick() {
+      const now = ctx.currentTime;
+      if (amb) playHits(amb.sched.advance(now, AUDIO.lookaheadSec), ambBus);
+      if (ride) {
+        if (now - ride.startedAt > AUDIO.ride.maxLoopSec) stopRide(false);
+        else playHits(ride.sched.advance(now, AUDIO.lookaheadSec), rideBus);
+      }
     },
   };
 }

@@ -1,6 +1,7 @@
 // 오디오 수치·악보 단일 정보원 (G-06). 사운드 디자이너 소유. src/audio/** 가 읽는다.
 // 곡은 전부 오리지널(original-work): 코드 진행·멜로디·리듬 모두 직접 작곡했고 기존 곡을 따라 하지 않았다.
 // 키: E♭ 장조(keyRootMidi = E♭3). 코드 root 는 으뜸음 기준 반음 수.
+import type { RideKind } from './balance';
 
 export const TIMES_OF_DAY = ['day', 'sunset', 'evening'] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
@@ -16,6 +17,17 @@ export const SFX_KEYS = [
   'paradeStart',
   'timeChange',
   'cameraTurn',
+  // 동작
+  'jump',
+  'land',
+  'dash',
+  'shoot',
+  'pickup',
+  'pickupHeal',
+  'pickupSpeed',
+  'uiTap',
+  'rescue',
+  'lampOn',
   // 저녁 좀비 모드(한밤의 소동)
   'zombieGroan',
   'zombieHit',
@@ -99,6 +111,13 @@ export const AUDIO = {
   reverb: { seconds: 2.4, decay: 2.6 },
   noiseSec: 1,
 
+  // 앰비언스 베드(곡과 별개로 깔리는 환경음)
+  ambience: { volume: 0.4, fadeSec: 2.4, stopFadeMult: 1.6 },
+  // 놀이기구 탑승 루프. fadeTau/duckTau/releaseTau 는 시정수(초). 음악·앰비언스를 잠깐 낮춘다
+  ride: { volume: 0.55, fadeTau: 0.12, duckTau: 0.15, releaseTau: 0.5, stopPadSec: 1.2, maxLoopSec: 120, peakBudget: 1, stingBudget: 2 },
+  // 히트 스케줄러: 이 시간(초)보다 늦으면 놓친 히트를 몰아 재생하지 않고 지금부터 다시 맞춘다
+  hits: { staleSec: 0.5, minGapSec: 0.02 },
+
   storage: { key: 'stack-park.audio', version: 1 },
 
   // 레이어별 리버브 센드 양
@@ -110,7 +129,19 @@ export const AUDIO = {
     minGapSec: 0.03, // 같은 키 연속 재생 최소 간격
     wetReturn: 0.7, // 효과음 리버브 리턴(레이어 wet 센드가 있는 소리만 울림)
     /** 키별 상한 덮어쓰기. 좀비 소리는 동시에 많이 나므로 더 낮고 넓게 */
-    limits: { zombieGroan: { maxVoices: 2, minGapSec: 0.3 } } as Readonly<
+    limits: {
+      zombieGroan: { maxVoices: 2, minGapSec: 0.3 },
+      jump: { maxVoices: 2, minGapSec: 0.08 },
+      land: { maxVoices: 2, minGapSec: 0.1 },
+      dash: { maxVoices: 1, minGapSec: 0.15 },
+      shoot: { maxVoices: 3, minGapSec: 0.06 },
+      pickup: { maxVoices: 3, minGapSec: 0.05 },
+      pickupHeal: { maxVoices: 2, minGapSec: 0.12 },
+      pickupSpeed: { maxVoices: 2, minGapSec: 0.12 },
+      uiTap: { maxVoices: 2, minGapSec: 0.05 },
+      rescue: { maxVoices: 1, minGapSec: 0.3 },
+      lampOn: { maxVoices: 2, minGapSec: 0.2 },
+    } as Readonly<
       Partial<Record<(typeof SFX_KEYS)[number], { readonly maxVoices: number; readonly minGapSec: number }>>
     >,
   },
@@ -486,6 +517,33 @@ export const SFX: Readonly<Record<SfxKey, readonly SfxLayer[]>> = {
   // 카메라 회전: 샥
   cameraTurn: [noise('bandpass', 600, 1800, 0, 0.12, 0.3, 1.2), tone('sine', 180, 120, 0, 0.05, 0.15)],
 
+  // ── 동작 ──
+  // 점프: 말랑하게 솟는 뿅
+  jump: [tone('sine', 330, 700, 0, 0.12, 0.35), tone('triangle', 660, 1050, 0.02, 0.1, 0.1)],
+  // 착지: 톡 + 낮은 쿵
+  land: [noise('lowpass', 700, 300, 0, 0.08, 0.28), tone('sine', 150, 80, 0, 0.1, 0.35)],
+  // 대시: 휙 스치는 바람
+  dash: [noise('bandpass', 500, 3200, 0, 0.18, 0.32, 1.2), softTone('sawtooth', 200, 420, 0, 0.12, 0.1, 900)],
+  // 별사탕 발사: 퐁 + 반짝 꼬리
+  shoot: [tone('triangle', 1200, 2000, 0, 0.07, 0.25), tone('sine', 2400, 1600, 0.02, 0.08, 0.12), noise('highpass', 6000, 6000, 0, 0.04, 0.1)],
+  // 아이템 줍기(일반): 짧은 딩딩
+  pickup: [tone('sine', 988, 988, 0, 0.09, 0.3), tone('sine', 1319, 1319, 0.07, 0.15, 0.3)],
+  // 회복 줍기: 포근한 3음 상승 + 울림
+  pickupHeal: [tone('sine', 523, 523, 0, 0.12, 0.28, 0.3), tone('sine', 659, 659, 0.07, 0.12, 0.28, 0.3), tone('sine', 784, 784, 0.14, 0.2, 0.3, 0.3)],
+  // 속도 줍기: 슝 올라가는 스윕 + 틱
+  pickupSpeed: [softTone('sawtooth', 400, 1600, 0, 0.14, 0.14, 1800), tone('triangle', 1760, 1760, 0.12, 0.1, 0.22)],
+  // UI 탭: 작고 깔끔한 톡
+  uiTap: [tone('sine', 700, 500, 0, 0.05, 0.3), tone('triangle', 1400, 1000, 0, 0.04, 0.1)],
+  // 방문객 구출: 신나는 4음 + 울림
+  rescue: [
+    tone('triangle', 659, 659, 0, 0.1, 0.3, 0.25),
+    tone('triangle', 784, 784, 0.07, 0.1, 0.3, 0.25),
+    tone('triangle', 1047, 1047, 0.14, 0.1, 0.3, 0.25),
+    tone('triangle', 1319, 1319, 0.21, 0.16, 0.34, 0.3),
+  ],
+  // 가로등 켜짐: 찰칵 + 지잉 올라가는 불빛 + 딩
+  lampOn: [noise('bandpass', 3000, 3000, 0, 0.03, 0.25, 2), tone('sine', 440, 880, 0.05, 0.12, 0.18), tone('sine', 1568, 1568, 0.15, 0.2, 0.2, 0.3)],
+
   // ── 저녁 좀비 모드: 전부 배경으로 작게, 귀엽게 ──
   // 좀비 "으어~": 졸린 두 음 하강 글라이드(동시에 많이 나므로 게인 낮게 + 별도 상한)
   zombieGroan: [
@@ -547,4 +605,432 @@ export const SFX: Readonly<Record<SfxKey, readonly SfxLayer[]>> = {
     tone('sine', 3322, 3322, 0.2, 0.1, 0.06),
     tone('sine', 2489, 2489, 0.2, 0.18, 0.1),
   ],
+};
+
+// ══ 분위기(mood): 시간대 3종 + 위협 단계 ═══════════════════════════════
+// 앰비언스·동작 효과음 음색은 mood 로 갈린다. day/sunset/evening 은 TimeOfDay, zombie=위협 1, boss=위협 2.
+export const MOODS = ['day', 'sunset', 'evening', 'zombie', 'boss'] as const;
+export type Mood = (typeof MOODS)[number];
+
+/** 동작 효과음 피치 배율(mood 마다 다르게) */
+export const MOOD_SFX_PITCH: Readonly<Record<Mood, number>> = { day: 1.08, sunset: 1, evening: 0.94, zombie: 0.82, boss: 0.7 };
+/** MOOD_SFX_PITCH 를 적용하는 키 */
+export const MOOD_PITCH_KEYS: readonly SfxKey[] = ['jump', 'land', 'pickup', 'pickupHeal', 'rescue', 'interact'];
+/** mood 별로 레이어 자체가 다른 효과음(발소리·UI 탭). 없는 mood/키는 SFX 기본값 */
+export const SFX_MOOD: Readonly<Partial<Record<SfxKey, Readonly<Record<Mood, readonly SfxLayer[]>>>>> = {
+  step: {
+    day: [noise('bandpass', 1800, 1000, 0, 0.04, 0.26, 1), tone('triangle', 320, 230, 0, 0.05, 0.2)],
+    sunset: [noise('lowpass', 700, 400, 0, 0.06, 0.26), tone('triangle', 200, 140, 0, 0.07, 0.24)],
+    evening: [noise('bandpass', 1200, 900, 0, 0.03, 0.3, 2), tone('sine', 170, 120, 0, 0.05, 0.22)],
+    zombie: [noise('lowpass', 420, 180, 0, 0.1, 0.3, 2), tone('sine', 115, 70, 0, 0.1, 0.28)],
+    boss: [tone('sine', 72, 44, 0, 0.14, 0.4), noise('lowpass', 260, 100, 0, 0.12, 0.3)],
+  },
+  uiTap: {
+    day: [tone('sine', 880, 660, 0, 0.05, 0.3), tone('triangle', 1760, 1320, 0, 0.04, 0.1)],
+    sunset: [tone('sine', 660, 520, 0, 0.07, 0.3, 0.2), tone('sine', 1320, 1040, 0, 0.05, 0.08)],
+    evening: [tone('square', 1100, 900, 0, 0.04, 0.08), tone('sine', 550, 450, 0, 0.06, 0.28, 0.3)],
+    zombie: [tone('triangle', 330, 250, 0, 0.07, 0.3, 0.3), tone('sine', 990, 740, 0.02, 0.06, 0.08)],
+    boss: [tone('triangle', 220, 160, 0, 0.09, 0.32, 0.35), noise('lowpass', 500, 200, 0, 0.06, 0.15)],
+  },
+};
+
+// ══ 반복 환경음 부품: 베드(끊김 없는 층) + 히트(가끔·주기적으로 울리는 한 방) ═══
+/** 계속 도는 층. noise: hz 가 필터 중심(type/q). osc: hz 가 주파수, cutoff 가 있으면 로우패스 */
+export interface BedLayer {
+  readonly wave: 'noise' | OscillatorType;
+  readonly hz: number;
+  readonly type: BiquadFilterType;
+  readonly q: number;
+  readonly cutoff?: number;
+  readonly gain: number;
+  /** 음량 출렁임: depth 0~1(gain×(1±depth)) */
+  readonly gainLfo?: { readonly hz: number; readonly depth: number };
+  /** 주파수 출렁임(도플러·바람): depth 는 hz 의 비율, 1 미만 */
+  readonly pitchLfo?: { readonly hz: number; readonly depth: number };
+  /** 좌우 출렁임: depth 0~1 */
+  readonly pan?: { readonly hz: number; readonly depth: number };
+}
+
+/** 한 방. variants 중 하나를 seq(차례로) 또는 random 으로 골라 SfxLayer 들을 울린다 */
+export interface HitSpec {
+  readonly variants: readonly (readonly SfxLayer[])[];
+  readonly order: 'seq' | 'random';
+  /** 다음 히트까지 간격(초) [최소,최대]. 같으면 정확한 주기 */
+  readonly every: readonly [min: number, max: number];
+  /** 시작 후 첫 히트까지(초) */
+  readonly offset: number;
+  /** 피치 흔들림 전체 폭(0.1 = ±5%) */
+  readonly jitter: number;
+  /** 시작부터 cycle 초 주기 중 [from,to) 구간에서만 울린다 */
+  readonly window?: { readonly cycle: number; readonly from: number; readonly to: number };
+}
+
+export interface SoundScape {
+  readonly beds: readonly BedLayer[];
+  readonly hits: readonly HitSpec[];
+}
+
+const hit = (variants: readonly (readonly SfxLayer[])[], every: readonly [number, number], extra: Partial<HitSpec> = {}): HitSpec => ({
+  variants,
+  order: 'random',
+  every,
+  offset: 0,
+  jitter: 0.1,
+  ...extra,
+});
+/** 어택을 늘려 스웰(서서히 커졌다 사라짐)로 */
+const atk = (l: SfxLayer, attack: number): SfxLayer => ({ ...l, attack });
+const bed = (b: BedLayer): BedLayer => b;
+
+// 소리 조각(전부 오리지널 합성)
+const chirp = (hz: number, g: number): readonly SfxLayer[] => [
+  tone('sine', hz, hz * 1.35, 0, 0.07, g),
+  tone('sine', hz * 1.35, hz * 0.95, 0.08, 0.07, g),
+  tone('sine', hz * 1.1, hz * 1.5, 0.17, 0.09, g * 0.8),
+];
+const cricket = (hz: number, g: number): readonly SfxLayer[] => [0, 0.06, 0.12, 0.18, 0.24].map((at) => tone('sine', hz, hz, at, 0.05, g));
+const toll = (hz: number, g: number): readonly SfxLayer[] => [tone('sine', hz, hz, 0, 1.8, g, 0.6), tone('sine', hz * 2.76, hz * 2.76, 0, 0.6, g * 0.3, 0.6)];
+const heartbeat = (g: number): readonly SfxLayer[] => [tone('sine', 62, 42, 0, 0.16, g), tone('sine', 54, 38, 0.22, 0.2, g * 0.75)];
+const murmur = (lo: number, hi: number, g: number, sec: number): readonly SfxLayer[] => [
+  atk(noise('bandpass', lo, hi, 0, sec, g, 1.5), sec / 2),
+  atk(noise('bandpass', hi * 1.8, lo * 1.6, 0, sec, g * 0.5, 2), sec / 2),
+];
+const tick = (hz: number, g: number): readonly SfxLayer[] => [noise('bandpass', hz, hz, 0, 0.03, g, 3), tone('square', hz / 4, hz / 5, 0, 0.025, g * 0.3)];
+const creak = (f0: number, f1: number, g: number, sec: number): readonly SfxLayer[] => [
+  atk(softTone('sawtooth', f0, f1, 0, sec, g, 480), sec / 3),
+  atk(noise('bandpass', f0 * 6, f1 * 6, 0, sec, g * 0.5, 6), sec / 3),
+];
+const thud = (hz: number, g: number): readonly SfxLayer[] => [tone('sine', hz, hz * 0.45, 0, 0.5, g), noise('lowpass', 420, 100, 0, 0.35, g * 0.7)];
+const whoosh = (lo: number, hi: number, g: number, sec: number, rise: boolean): readonly SfxLayer[] => [
+  atk(noise('bandpass', rise ? lo : hi, rise ? hi : lo, 0, sec, g, 1), sec / 2),
+];
+const bubble = (hz: number, g: number): readonly SfxLayer[] => [tone('sine', hz, hz * 2.2, 0, 0.07, g)];
+const zap = (g: number): readonly SfxLayer[] => [noise('highpass', 3000, 8000, 0, 0.06, g), tone('square', 1800, 400, 0, 0.08, g * 0.4)];
+const note = (hz: number, g: number): readonly SfxLayer[] => [softTone('square', hz, hz, 0, 0.24, g, 2200, 0.25), tone('sine', hz * 2, hz * 2, 0, 0.15, g * 0.35)];
+const glock = (hz: number, g: number): readonly SfxLayer[] => [tone('sine', hz, hz, 0, 0.45, g, 0.35), tone('sine', hz * 2.76, hz * 2.76, 0, 0.12, g * 0.3)];
+const chord = (hzs: readonly number[], g: number): readonly SfxLayer[] => hzs.map((hz) => softTone('triangle', hz, hz, 0, 0.18, g, 1800, 0.2));
+
+// ══ 앰비언스 베드: mood 마다 서로 다른 환경음 ═══════════════════════════
+export const AMBIENCE: Readonly<Record<Mood, SoundScape>> = {
+  // 낮: 산들바람 + 새소리 + 멀리 웅성임
+  day: {
+    beds: [bed({ wave: 'noise', hz: 520, type: 'bandpass', q: 0.5, gain: 0.05, gainLfo: { hz: 0.12, depth: 0.6 } })],
+    hits: [
+      hit([chirp(2600, 0.05), chirp(3300, 0.05), chirp(4100, 0.045)], [1.2, 3.6], { offset: 0.6 }),
+      hit([murmur(420, 700, 0.035, 2.2), murmur(380, 620, 0.03, 2.6)], [3, 6], { offset: 1.5 }),
+    ],
+  },
+  // 노을: 따뜻한 종 + 낮게 부는 바람 + 한적한 웅성임
+  sunset: {
+    beds: [
+      bed({ wave: 'noise', hz: 300, type: 'bandpass', q: 0.8, gain: 0.05, gainLfo: { hz: 0.08, depth: 0.7 } }),
+      bed({ wave: 'sine', hz: 196, type: 'lowpass', q: 0.5, gain: 0.012, gainLfo: { hz: 0.1, depth: 0.5 } }),
+    ],
+    hits: [
+      hit([toll(523, 0.05), toll(659, 0.045), toll(392, 0.05)], [6, 10], { offset: 1.2, jitter: 0 }),
+      hit([murmur(300, 520, 0.025, 2.8)], [6, 10], { offset: 3 }),
+    ],
+  },
+  // 저녁: 귀뚜라미 + 밤바람 + 먼 네온 윙
+  evening: {
+    beds: [
+      bed({ wave: 'noise', hz: 350, type: 'lowpass', q: 0.7, gain: 0.04, gainLfo: { hz: 0.07, depth: 0.6 } }),
+      bed({ wave: 'sawtooth', hz: 120, type: 'lowpass', q: 1, cutoff: 500, gain: 0.014, gainLfo: { hz: 0.5, depth: 0.4 } }),
+      bed({ wave: 'sine', hz: 4800, type: 'lowpass', q: 0.5, gain: 0.004, gainLfo: { hz: 6, depth: 0.5 } }),
+    ],
+    hits: [hit([cricket(4200, 0.03), cricket(4500, 0.03), cricket(4800, 0.025)], [0.6, 1.6])],
+  },
+  // 좀비: 낮은 드론 + 심장박동 + 으스스한 바람
+  zombie: {
+    beds: [
+      bed({ wave: 'sawtooth', hz: 55, type: 'lowpass', q: 1, cutoff: 160, gain: 0.06 }),
+      bed({ wave: 'sawtooth', hz: 58, type: 'lowpass', q: 1, cutoff: 160, gain: 0.05 }),
+      bed({ wave: 'noise', hz: 400, type: 'bandpass', q: 4, gain: 0.045, gainLfo: { hz: 0.2, depth: 0.8 }, pitchLfo: { hz: 0.17, depth: 0.3 } }),
+    ],
+    hits: [
+      hit([heartbeat(0.14)], [1.2, 1.2], { jitter: 0 }),
+      hit([creak(130, 210, 0.05, 1.2), creak(210, 120, 0.05, 1.4)], [5, 9], { offset: 2 }),
+    ],
+  },
+  // 보스: 더 낮고 무거운 드론 + 빠르고 센 심장박동 + 땅울림
+  boss: {
+    beds: [
+      bed({ wave: 'sawtooth', hz: 36, type: 'lowpass', q: 1, cutoff: 130, gain: 0.09 }),
+      bed({ wave: 'sawtooth', hz: 38, type: 'lowpass', q: 1, cutoff: 130, gain: 0.08 }),
+      bed({ wave: 'noise', hz: 220, type: 'bandpass', q: 3, gain: 0.06, gainLfo: { hz: 0.3, depth: 0.8 }, pitchLfo: { hz: 0.25, depth: 0.4 } }),
+    ],
+    hits: [
+      hit([heartbeat(0.2)], [0.72, 0.72], { jitter: 0 }),
+      hit([[atk(noise('lowpass', 160, 60, 0, 1.4, 0.18, 1), 0.5)]], [3, 6], { offset: 1 }),
+    ],
+  },
+};
+
+// ══ 놀이기구 탑승 사운드 ═══════════════════════════════════════════
+export type RideFamily = 'calliope' | 'wheel' | 'coaster' | 'drop' | 'bumper' | 'train' | 'water' | 'spinner' | 'pendulum';
+
+export interface RideSoundSpec {
+  readonly family: RideFamily;
+  /** 탑승 시작·종료 스팅 */
+  readonly sting: readonly SfxLayer[];
+  readonly end: readonly SfxLayer[];
+  /** 탑승 중 계속 도는 소리 */
+  readonly loop: SoundScape;
+  /** 탑승 중 음악·앰비언스 배율(1 = 그대로) */
+  readonly duck: { readonly music: number; readonly ambience: number };
+}
+
+const ticks = (n: number, gap: number, hz: number, g: number): readonly SfxLayer[] =>
+  Array.from({ length: n }, (_, i) => noise('bandpass', hz, hz, i * gap, 0.03, g, 3));
+
+// 캘리오프(오르골 오르간) 왈츠 멜로디: 12음. 한 음 0.28초 = 왈츠 4마디
+const WALTZ = [523, 659, 784, 659, 523, 784, 880, 784, 659, 587, 659, 523] as const;
+const BELL_TUNE = [784, 988, 1175, 988, 784, 1319, 1175, 988, 880, 988, 1175, 784] as const;
+const BAR_SEC = 0.84;
+
+export const RIDE_SOUND: Readonly<Record<RideKind, RideSoundSpec>> = {
+  // 회전목마: 캘리오프 오르골 왈츠(오르간 음 + 움파 반주) + 증기 쉬익
+  carousel: {
+    family: 'calliope',
+    sting: [...[523, 659, 784, 1047, 1319].map((hz, i) => tone('triangle', hz, hz, i * 0.06, 0.14, 0.3, 0.3)), noise('highpass', 5000, 5000, 0, 0.1, 0.1)],
+    end: [tone('triangle', 784, 784, 0, 0.14, 0.28, 0.3), tone('triangle', 659, 659, 0.1, 0.14, 0.28, 0.3), softTone('sawtooth', 400, 180, 0.18, 0.3, 0.1, 900)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 4200, type: 'highpass', q: 0.5, gain: 0.015, gainLfo: { hz: 0.6, depth: 0.5 } })],
+      hits: [
+        hit(WALTZ.map((hz) => note(hz, 0.13)), [0.28, 0.28], { order: 'seq', jitter: 0 }),
+        hit([[tone('sine', 131, 131, 0, 0.2, 0.2)]], [BAR_SEC, BAR_SEC], { jitter: 0 }),
+        hit([chord([330, 392, 523], 0.05)], [BAR_SEC, BAR_SEC], { offset: 0.28, jitter: 0 }),
+        hit([chord([330, 392, 523], 0.05)], [BAR_SEC, BAR_SEC], { offset: 0.56, jitter: 0 }),
+      ],
+    },
+    duck: { music: 0.4, ambience: 0.3 },
+  },
+  // 찻잔: 글로켄슈필 왈츠 + 빙글빙글 도는 바람(좌우 팬 + 도플러)
+  teacups: {
+    family: 'spinner',
+    sting: [tone('sine', 880, 880, 0, 0.12, 0.3, 0.3), tone('sine', 1175, 1175, 0.07, 0.12, 0.3, 0.3), tone('sine', 1480, 1480, 0.14, 0.2, 0.3, 0.3), noise('bandpass', 800, 2400, 0, 0.3, 0.12, 1)],
+    end: [tone('sine', 1480, 1480, 0, 0.12, 0.28, 0.3), tone('sine', 1175, 1175, 0.08, 0.12, 0.28, 0.3), tone('sine', 880, 880, 0.16, 0.2, 0.28, 0.3)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 900, type: 'bandpass', q: 1.5, gain: 0.04, pitchLfo: { hz: 0.55, depth: 0.25 }, pan: { hz: 0.55, depth: 0.9 }, gainLfo: { hz: 0.55, depth: 0.3 } })],
+      hits: [hit(BELL_TUNE.map((hz) => glock(hz, 0.1)), [0.3, 0.3], { order: 'seq', jitter: 0 })],
+    },
+    duck: { music: 0.45, ambience: 0.35 },
+  },
+  // 의자 그네: 바람 가르는 소리 + 체인 짤랑
+  chairSwing: {
+    family: 'spinner',
+    sting: [tone('triangle', 3200, 2800, 0, 0.06, 0.15), tone('triangle', 4700, 4000, 0.03, 0.06, 0.12), noise('bandpass', 400, 1800, 0.05, 0.25, 0.3, 1)],
+    end: [noise('bandpass', 1800, 400, 0, 0.3, 0.28, 1), tone('triangle', 3200, 2800, 0.25, 0.05, 0.12)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 700, type: 'bandpass', q: 0.8, gain: 0.08, gainLfo: { hz: 0.45, depth: 0.8 }, pitchLfo: { hz: 0.45, depth: 0.5 }, pan: { hz: 0.45, depth: 0.7 } })],
+      hits: [hit([[tone('sine', 3200, 2800, 0, 0.04, 0.05), tone('sine', 4700, 4300, 0.01, 0.04, 0.04)]], [0.15, 0.5], { jitter: 0.3 })],
+    },
+    duck: { music: 0.55, ambience: 0.45 },
+  },
+  // 스타 플라이어: 반짝이는 비브라토 화음 + 별가루 트윙클
+  starFlyer: {
+    family: 'spinner',
+    sting: [tone('sine', 1047, 2093, 0, 0.25, 0.25, 0.4), tone('sine', 1568, 3136, 0.05, 0.25, 0.15, 0.4), tone('sine', 3136, 3136, 0.25, 0.14, 0.12)],
+    end: [tone('sine', 2093, 1047, 0, 0.3, 0.25, 0.4), tone('sine', 1047, 1047, 0.25, 0.14, 0.2, 0.3)],
+    loop: {
+      beds: [
+        bed({ wave: 'sine', hz: 880, type: 'lowpass', q: 0.5, gain: 0.02, pitchLfo: { hz: 3, depth: 0.03 }, pan: { hz: 0.35, depth: 0.8 } }),
+        bed({ wave: 'sine', hz: 1320, type: 'lowpass', q: 0.5, gain: 0.014, pitchLfo: { hz: 3.4, depth: 0.03 }, pan: { hz: 0.35, depth: 0.8 } }),
+      ],
+      hits: [hit([[tone('sine', 2000, 2000, 0, 0.12, 0.05, 0.4)], [tone('sine', 3000, 3000, 0, 0.12, 0.05, 0.4)], [tone('sine', 4000, 4000, 0, 0.1, 0.04, 0.4)]], [0.1, 0.5])],
+    },
+    duck: { music: 0.5, ambience: 0.4 },
+  },
+  // 로켓: 엔진 우웅(도플러) + 화염 쉬이 + 레이더 삐
+  rocketSpinner: {
+    family: 'spinner',
+    sting: [tone('square', 880, 880, 0, 0.07, 0.15), tone('square', 880, 880, 0.15, 0.07, 0.15), tone('square', 1320, 1320, 0.3, 0.12, 0.18), noise('lowpass', 300, 2500, 0.3, 0.3, 0.3, 1)],
+    end: [softTone('sawtooth', 300, 60, 0, 0.35, 0.2, 700), noise('lowpass', 2000, 200, 0, 0.3, 0.2, 1)],
+    loop: {
+      beds: [
+        bed({ wave: 'sawtooth', hz: 70, type: 'lowpass', q: 1, cutoff: 400, gain: 0.07, pitchLfo: { hz: 0.5, depth: 0.3 }, pan: { hz: 0.5, depth: 0.6 } }),
+        bed({ wave: 'noise', hz: 500, type: 'lowpass', q: 0.7, gain: 0.05, gainLfo: { hz: 0.5, depth: 0.5 } }),
+      ],
+      hits: [hit([[tone('triangle', 1200, 1200, 0, 0.08, 0.06)]], [1.5, 1.5], { jitter: 0 })],
+    },
+    duck: { music: 0.5, ambience: 0.4 },
+  },
+  // 비행기: 프로펠러 부르르르(빠른 떨림) + 스쳐 지나가는 바람
+  airplaneSpinner: {
+    family: 'spinner',
+    sting: [softTone('sawtooth', 90, 180, 0, 0.35, 0.2, 700), noise('bandpass', 300, 1500, 0, 0.35, 0.18, 1), tone('triangle', 880, 1320, 0.3, 0.1, 0.15)],
+    end: [softTone('sawtooth', 180, 80, 0, 0.35, 0.18, 700), noise('bandpass', 1500, 300, 0, 0.3, 0.15, 1)],
+    loop: {
+      beds: [
+        bed({ wave: 'sawtooth', hz: 110, type: 'lowpass', q: 1, cutoff: 700, gain: 0.05, gainLfo: { hz: 18, depth: 0.6 }, pitchLfo: { hz: 0.4, depth: 0.2 }, pan: { hz: 0.4, depth: 0.6 } }),
+        bed({ wave: 'noise', hz: 1200, type: 'highpass', q: 0.5, gain: 0.02, gainLfo: { hz: 0.4, depth: 0.5 } }),
+      ],
+      hits: [hit([whoosh(500, 1400, 0.1, 1.2, true), whoosh(400, 1100, 0.1, 1.2, false)], [3, 5], { offset: 1 })],
+    },
+    duck: { music: 0.5, ambience: 0.4 },
+  },
+  // 관람차: 느린 삐걱 + 종소리 + 바람 + 모터 웅
+  ferris: {
+    family: 'wheel',
+    sting: [tone('triangle', 784, 784, 0, 0.3, 0.28, 0.4), tone('triangle', 1047, 1047, 0.15, 0.3, 0.28, 0.4), ...thud(90, 0.25)],
+    end: [...thud(90, 0.25), tone('triangle', 1047, 1047, 0.12, 0.28, 0.25, 0.4), tone('triangle', 784, 784, 0.25, 0.14, 0.25, 0.4)],
+    loop: {
+      beds: [
+        bed({ wave: 'noise', hz: 300, type: 'lowpass', q: 0.7, gain: 0.05, gainLfo: { hz: 0.1, depth: 0.6 } }),
+        bed({ wave: 'sine', hz: 55, type: 'lowpass', q: 0.5, gain: 0.025, pitchLfo: { hz: 0.15, depth: 0.04 } }),
+      ],
+      hits: [
+        hit([creak(120, 180, 0.1, 1.4), creak(180, 110, 0.1, 1.6)], [3, 5], { offset: 0.5 }),
+        hit([toll(880, 0.09), toll(660, 0.09)], [7, 7], { offset: 2, jitter: 0 }),
+        hit([[tone('sine', 150, 90, 0, 0.12, 0.12)]], [4, 7], { offset: 3 }),
+      ],
+    },
+    duck: { music: 0.45, ambience: 0.35 },
+  },
+  // 스윙쉽: 진자 한 번(2.27초)마다 삐걱 위·아래 + 바닥에서 쉬익 + 피벗 쿵
+  swingShip: {
+    family: 'pendulum',
+    sting: [tone('sine', 523, 523, 0, 0.3, 0.28, 0.4), tone('sine', 392, 392, 0.2, 0.3, 0.28, 0.4), ...creak(110, 160, 0.14, 0.4)],
+    end: [...creak(160, 100, 0.14, 0.4), tone('sine', 392, 392, 0.3, 0.2, 0.25, 0.4)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 600, type: 'bandpass', q: 0.8, gain: 0.07, gainLfo: { hz: 0.22, depth: 0.9 }, pitchLfo: { hz: 0.22, depth: 0.6 }, pan: { hz: 0.22, depth: 0.5 } })],
+      hits: [
+        hit([creak(120, 200, 0.1, 1.2), creak(200, 120, 0.1, 1.2)], [2.27, 2.27], { order: 'seq', jitter: 0 }),
+        hit([whoosh(400, 1800, 0.14, 0.8, true)], [2.27, 2.27], { offset: 1.1, jitter: 0 }),
+        hit([[tone('sine', 60, 40, 0, 0.3, 0.2)]], [4.54, 4.54], { jitter: 0 }),
+      ],
+    },
+    duck: { music: 0.5, ambience: 0.4 },
+  },
+  // 드롭타워: 철컥철컥 올라가는 긴장 + 정적 + 휘이이잉 낙하 + 쿵 + 반동 딩 (10초 주기)
+  dropTower: {
+    family: 'drop',
+    sting: [...thud(80, 0.3), ...ticks(4, 0.06, 1500, 0.25), tone('sawtooth', 120, 320, 0.25, 0.14, 0.12)],
+    end: [...whoosh(3000, 300, 0.3, 0.3, false), ...thud(70, 0.3)],
+    loop: {
+      beds: [
+        bed({ wave: 'sine', hz: 60, type: 'lowpass', q: 0.5, gain: 0.03 }),
+        bed({ wave: 'noise', hz: 2500, type: 'highpass', q: 0.5, gain: 0.015 }),
+      ],
+      hits: [
+        hit([[atk(softTone('sawtooth', 70, 420, 0, 2, 0.16, 900), 1.8)]], [10, 10], { jitter: 0 }),
+        hit([tick(1500, 0.2)], [0.5, 0.5], { jitter: 0, window: { cycle: 10, from: 0, to: 3.6 } }),
+        hit([[tone('sine', 1900, 180, 0, 1.1, 0.14), atk(noise('bandpass', 3000, 400, 0, 1.2, 0.28, 1), 0.2)]], [10, 10], { offset: 4.6, jitter: 0 }),
+        hit([thud(90, 0.5)], [10, 10], { offset: 5.9, jitter: 0 }),
+        hit([[tone('sine', 220, 330, 0, 0.5, 0.1, 0.3)]], [10, 10], { offset: 7, jitter: 0 }),
+      ],
+    },
+    duck: { music: 0.35, ambience: 0.2 },
+  },
+  // 롤러코스터: 체인 따닥따닥 올라감(12초 주기) → 꼭대기 휙 → 하강 쏴아 + 와아 → 레일 덜컹
+  coaster: {
+    family: 'coaster',
+    sting: [...ticks(6, 0.05, 1600, 0.25), tone('sine', 500, 1500, 0.3, 0.3, 0.1)],
+    end: [noise('highpass', 4000, 1500, 0, 0.3, 0.25, 1), ...thud(100, 0.3)],
+    loop: {
+      beds: [
+        bed({ wave: 'noise', hz: 180, type: 'lowpass', q: 0.7, gain: 0.07 }),
+        bed({ wave: 'noise', hz: 700, type: 'bandpass', q: 1, gain: 0.04, gainLfo: { hz: 0.9, depth: 0.5 } }),
+      ],
+      hits: [
+        hit([tick(1800, 0.22)], [0.34, 0.34], { jitter: 0.06, window: { cycle: 12, from: 0, to: 5.5 } }),
+        hit([whoosh(400, 2500, 0.3, 0.8, true)], [12, 12], { offset: 5.6, jitter: 0 }),
+        hit([[atk(noise('bandpass', 2500, 300, 0, 2.2, 0.3, 1), 0.4), tone('sine', 700, 1500, 0.1, 1, 0.07)]], [12, 12], { offset: 6.4, jitter: 0 }),
+        hit([tick(1000, 0.14)], [0.45, 0.45], { jitter: 0.1, window: { cycle: 12, from: 6.5, to: 12 } }),
+      ],
+    },
+    duck: { music: 0.35, ambience: 0.25 },
+  },
+  // 키디 코스터: 작고 귀여운 딸깍 + 뿌우 기적 + 딩
+  kiddieCoaster: {
+    family: 'coaster',
+    sting: [...ticks(3, 0.07, 2600, 0.2), tone('triangle', 784, 1047, 0.22, 0.15, 0.25), tone('triangle', 1047, 1319, 0.34, 0.1, 0.25)],
+    end: [tone('triangle', 1319, 1047, 0, 0.12, 0.25), tone('triangle', 1047, 784, 0.1, 0.18, 0.25)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 900, type: 'bandpass', q: 0.8, gain: 0.04, gainLfo: { hz: 1.3, depth: 0.5 } })],
+      hits: [
+        hit([tick(2600, 0.16)], [0.22, 0.22], { jitter: 0.06, window: { cycle: 8, from: 0, to: 3 } }),
+        hit([[tone('triangle', 660, 880, 0, 0.18, 0.16), tone('triangle', 880, 1100, 0.2, 0.2, 0.16)]], [8, 8], { offset: 3.2, jitter: 0 }),
+        hit([[tone('sine', 1568, 1568, 0, 0.2, 0.1, 0.3)]], [4, 8], { offset: 5 }),
+      ],
+    },
+    duck: { music: 0.55, ambience: 0.4 },
+  },
+  // 꼬마기차: 칙칙폭폭(쉬 쉬 쿵 쿵) + 기적 뿌우웅 + 레일 웅
+  parkTrain: {
+    family: 'train',
+    sting: [tone('sine', 740, 740, 0, 0.3, 0.2, 0.2), tone('sine', 880, 880, 0.18, 0.3, 0.2, 0.2), noise('lowpass', 900, 300, 0.45, 0.12, 0.2, 1)],
+    end: [noise('bandpass', 3500, 1500, 0, 0.3, 0.2, 3), noise('lowpass', 900, 200, 0.3, 0.1, 0.2, 1)],
+    loop: {
+      beds: [bed({ wave: 'noise', hz: 250, type: 'lowpass', q: 0.7, gain: 0.05 })],
+      hits: [
+        hit(
+          [
+            [noise('bandpass', 3000, 2000, 0, 0.08, 0.2, 1)],
+            [noise('bandpass', 3000, 2000, 0, 0.08, 0.2, 1)],
+            [tone('sine', 100, 60, 0, 0.1, 0.25), noise('lowpass', 900, 300, 0, 0.1, 0.2, 1)],
+            [tone('sine', 100, 60, 0, 0.1, 0.25), noise('lowpass', 900, 300, 0, 0.1, 0.2, 1)],
+          ],
+          [0.22, 0.22],
+          { order: 'seq', jitter: 0 },
+        ),
+        hit([[atk(tone('sine', 740, 740, 0, 0.5, 0.14, 0.3), 0.05), atk(tone('sine', 880, 880, 0.3, 0.6, 0.14, 0.3), 0.05)]], [9, 9], { offset: 3, jitter: 0 }),
+      ],
+    },
+    duck: { music: 0.5, ambience: 0.4 },
+  },
+  // 보트: 찰랑이는 물결 + 뽀글뽀글 + 노 첨벙 + 가끔 꽥
+  boatRide: {
+    family: 'water',
+    sting: [tone('sine', 500, 1100, 0, 0.08, 0.25), noise('lowpass', 1200, 400, 0.06, 0.25, 0.2, 1), tone('triangle', 659, 784, 0.2, 0.12, 0.2, 0.3)],
+    end: [noise('lowpass', 900, 300, 0, 0.3, 0.2, 1), tone('triangle', 784, 523, 0.15, 0.18, 0.2, 0.3)],
+    loop: {
+      beds: [
+        bed({ wave: 'noise', hz: 600, type: 'lowpass', q: 0.7, gain: 0.08, gainLfo: { hz: 0.35, depth: 0.7 } }),
+        bed({ wave: 'noise', hz: 1400, type: 'bandpass', q: 2, gain: 0.02, gainLfo: { hz: 0.6, depth: 0.8 } }),
+      ],
+      hits: [
+        hit([bubble(400, 0.1), bubble(550, 0.1), bubble(700, 0.08)], [0.4, 1.4]),
+        hit([[tone('sine', 250, 120, 0, 0.12, 0.2), noise('lowpass', 800, 300, 0, 0.15, 0.15, 1)]], [1.8, 3], { offset: 1 }),
+        hit([[tone('triangle', 500, 350, 0, 0.15, 0.1)]], [8, 14], { offset: 5 }),
+      ],
+    },
+    duck: { music: 0.5, ambience: 0.35 },
+  },
+  // 워터슬라이드: 빠른 물 쏴아 + 철썩 + 뽀글 + 와~
+  waterSlide: {
+    family: 'water',
+    sting: [noise('bandpass', 600, 3000, 0, 0.3, 0.3, 1), tone('sine', 600, 1200, 0.1, 0.2, 0.1)],
+    end: [noise('bandpass', 2000, 500, 0, 0.35, 0.35, 0.8), tone('sine', 300, 120, 0.05, 0.2, 0.3)],
+    loop: {
+      beds: [
+        bed({ wave: 'noise', hz: 1800, type: 'bandpass', q: 0.8, gain: 0.11, gainLfo: { hz: 1.1, depth: 0.5 } }),
+        bed({ wave: 'noise', hz: 4000, type: 'highpass', q: 0.5, gain: 0.03 }),
+      ],
+      hits: [
+        hit([[noise('bandpass', 2000, 600, 0, 0.3, 0.3, 1)]], [2.5, 4], { offset: 1 }),
+        hit([bubble(500, 0.08), bubble(800, 0.08)], [0.15, 0.6]),
+        hit([[tone('sine', 800, 1400, 0, 0.5, 0.07)]], [5, 9], { offset: 2 }),
+      ],
+    },
+    duck: { music: 0.45, ambience: 0.3 },
+  },
+  // 범퍼카: 지지직 전기 + 팍 스파크 + 쿵 부딪힘 + 빵
+  bumperCars: {
+    family: 'bumper',
+    sting: [softTone('sawtooth', 60, 900, 0, 0.3, 0.2, 1500), ...zap(0.2), tone('triangle', 1319, 1760, 0.28, 0.1, 0.15)],
+    end: [softTone('sawtooth', 600, 50, 0, 0.35, 0.2, 1200), ...zap(0.15)],
+    loop: {
+      beds: [
+        bed({ wave: 'sawtooth', hz: 60, type: 'lowpass', q: 1, cutoff: 900, gain: 0.05, gainLfo: { hz: 8, depth: 0.5 } }),
+        bed({ wave: 'noise', hz: 5000, type: 'highpass', q: 0.5, gain: 0.03, gainLfo: { hz: 12, depth: 1 } }),
+      ],
+      hits: [
+        hit([zap(0.18), zap(0.14)], [0.5, 1.6]),
+        hit([[tone('sine', 110, 60, 0, 0.15, 0.35), noise('lowpass', 600, 200, 0, 0.1, 0.25, 1), tone('triangle', 500, 250, 0.02, 0.12, 0.1)]], [1.2, 3], { offset: 1 }),
+        hit([[softTone('sawtooth', 330, 300, 0, 0.3, 0.08, 800)]], [4, 8], { offset: 2.5 }),
+      ],
+    },
+    duck: { music: 0.45, ambience: 0.3 },
+  },
 };

@@ -30,7 +30,7 @@ export function boot(): void {
   const bus = createEventBus<GameEvent>();
   bus.on('*', (e) => hud.onEvent(e));
   const audio = createAudio();
-  linkAudio(audio, bus, game, window);
+  const audioFrame = linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
   let mouseFire = false;
   bindHold(canvas, (held) => {
@@ -60,7 +60,10 @@ export function boot(): void {
     const dtMs = clock.tick(ts - last, !paused);
     last = ts;
     const dtSec = dtMs * BALANCE.time.msToSec;
-    const raw = mergeIntent(input.read(), touch ? touch.read() : null);
+    const touchIntent = touch ? touch.read() : null;
+    // 키보드의 Space/J 소리는 audioLink 가 내고, 화면 버튼은 여기서 같은 소리를 낸다
+    if (touchIntent?.interact) audio.sfx('interact');
+    const raw = mergeIntent(input.read(), touchIntent);
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);
     if (game.threat !== lastThreat) {
@@ -68,6 +71,7 @@ export function boot(): void {
       audio.setThreat(lastThreat);
     }
     for (const e of drainEvents(game)) bus.emit(e);
+    audioFrame();
     audio.update();
     renderer.render(game);
     hud.update(game, renderer);

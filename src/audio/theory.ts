@@ -1,5 +1,5 @@
 // 음악 이론 순수 함수. 소리 없이 테스트할 수 있다.
-import { AUDIO, QUALITY_TONES, type ChordSpec, type SfxKey } from '../config/audio';
+import { AUDIO, MOOD_PITCH_KEYS, MOOD_SFX_PITCH, QUALITY_TONES, SFX, SFX_MOOD, type ChordSpec, type Mood, type SfxKey, type SfxLayer } from '../config/audio';
 
 export function midiToHz(midi: number): number {
   return AUDIO.a4Hz * Math.pow(AUDIO.octaveRatio, (midi - AUDIO.a4Midi) / AUDIO.semitonesPerOctave);
@@ -33,4 +33,14 @@ export function chordTone(chord: ChordSpec, toneIndex: number): number {
 
 export function voicing(chord: ChordSpec, toneIndices: readonly number[]): number[] {
   return toneIndices.map((i) => chordTone(chord, i));
+}
+
+/** mood 에 맞는 효과음 레이어: mood 별 레이어가 정의된 키는 그것, 아니면 기본 */
+export function sfxLayersFor(key: SfxKey, mood: Mood): readonly SfxLayer[] {
+  return SFX_MOOD[key]?.[mood] ?? SFX[key];
+}
+
+/** mood 에 따른 효과음 피치 배율(MOOD_PITCH_KEYS 만) */
+export function sfxMoodPitch(key: SfxKey, mood: Mood): number {
+  return MOOD_PITCH_KEYS.includes(key) ? MOOD_SFX_PITCH[mood] : 1;
 }
