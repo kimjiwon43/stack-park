@@ -15,7 +15,7 @@ export interface TouchPad {
  *  ?touch=1 / ?touch=0 으로 강제할 수 있다(태블릿·데스크톱 테스트용) */
 export const isTouchDevice = (): boolean => {
   if (typeof window === 'undefined') return false;
-  const forced = new URLSearchParams(window.location.search).get('touch');
+  const forced = new URLSearchParams(window.location.search).get('touch') || __FORCE_TOUCH__;
   if (forced === '1') return true;
   if (forced === '0') return false;
   return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;

@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 // base './' : 하위 경로 배포에서도 에셋 경로가 깨지지 않게 (G-18)
 export default defineConfig({
   base: './',
+  // 모바일/컴퓨터 전용 사이트: 빌드할 때 FORCE_TOUCH=1(모바일) / 0(컴퓨터)로 기본 조작을 고정한다. 비우면 기기에 맞춰 자동
+  define: { __FORCE_TOUCH__: JSON.stringify(process.env.FORCE_TOUCH ?? '') },
   // 온라인 서버(bun server/online.mjs)가 켜져 있으면 개발 서버에서도 접속된다
   server: {
     proxy: {
