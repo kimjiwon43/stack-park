@@ -456,6 +456,7 @@ describe('놀이기구 필살기', () => {
   it('충전 → 사용하면 비워지고 다시 충전된다. 충전 안 되면 못 쓴다', () => {
     const r = rig();
     startNight(r);
+    r.z.stats.crisisT = 1e9;
     const c = r.z.charges.find((q) => q.id === 'carousel');
     if (!c) throw new Error('carousel');
     c.charge = 0;
@@ -528,6 +529,7 @@ describe('놀이기구 필살기', () => {
   it('불꽃 폭격(fireworkRain): 넓은 범위에 여러 번 터져 정화한다', () => {
     const r = rig();
     startNight(r);
+    r.z.stats.crisisT = 1e9;
     const spread = [-90, -45, 45, 90].map((dx) => {
       const e = place(r, 'sleepy', dx, dx * 0.5);
       e.stunT = 999;
@@ -575,7 +577,7 @@ describe('방문객 감염·구조', () => {
     run(r, 1);
     // 걸어 다니는 방문객 목록을 갱신해야 하므로 월드 쪽 호출을 흉내 낸다
     for (let t = 0; t < 25; t += DT) tickZombie(r.z, r.ctx, DT, r.p, 'night', false, false);
-    expect(['flee', 'hidden', 'zombie']).toContain(r.z.vis[scared]?.state);
+    expect(['flee', 'hidden', 'return', 'walk', 'zombie']).toContain(r.z.vis[scared]?.state);
   });
 
   it('잡힌 방문객은 좀비가 되고 정화되면 돌아온다(새벽에는 구한 수에서 빠지지 않는다)', () => {
@@ -585,6 +587,7 @@ describe('방문객 감염·구조', () => {
     const v = r.ctx.visitors[idx];
     const vz = r.z.vis[idx];
     if (!v || !vz) throw new Error('visitor');
+    vz.graceT = 0;
     r.p.x = 900;
     r.p.y = 900;
     const total = r.z.vis.filter((q) => q.scared).length;

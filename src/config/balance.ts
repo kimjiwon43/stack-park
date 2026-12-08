@@ -1126,5 +1126,13 @@ export const LAYOUT: Layout = {
     { model: 'visitorB', s: 610, dir: 1, speed: 12, lane: 3 },
     { model: 'visitorA', s: 720, dir: -1, speed: 13, lane: -3 },
     { model: 'visitorB', s: 840, dir: 1, speed: 11, lane: 0 },
+    { model: 'visitorB', s: 95, dir: -1, speed: 13, lane: 0 },
+    { model: 'visitorA', s: 205, dir: 1, speed: 12, lane: -3 },
+    { model: 'visitorB', s: 320, dir: -1, speed: 14, lane: 3 },
+    { model: 'visitorA', s: 440, dir: 1, speed: 11, lane: -3 },
+    { model: 'visitorB', s: 555, dir: -1, speed: 12, lane: 0 },
+    { model: 'visitorA', s: 665, dir: 1, speed: 15, lane: 3 },
+    { model: 'visitorB', s: 780, dir: -1, speed: 11, lane: 3 },
+    { model: 'visitorA', s: 900, dir: -1, speed: 13, lane: -3 },
   ],
 };

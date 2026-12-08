@@ -193,6 +193,8 @@ export interface VisitorZ {
   /** 좀비에게 잡힌 적이 있는지 — 구한 수에서 빠진다 */
   caught: boolean;
   fleeT: number;
+  /** 좀비에게 잡히지 않고 버티는 남은 시간(초) — 사람마다 다르다 */
+  graceT: number;
   shelter: number;
   /** 안전하게 태워 준 놀이기구 id(없으면 '') */
   rideId: string;

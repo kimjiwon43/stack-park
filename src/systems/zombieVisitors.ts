@@ -16,7 +16,7 @@ const scratch: PathSample = { x: 0, y: 0, dx: 0, dy: 1 };
 const BODY = BALANCE.player.radius * BALANCE.zombie.enemy.separation;
 
 export function createVisitorZ(count: number, rng: Rng): VisitorZ[] {
-  const vs: VisitorZ[] = Array.from({ length: count }, (_, id) => ({ id, scared: false, state: 'walk', caught: false, fleeT: 0, shelter: -1, rideId: '', done: false }));
+  const vs: VisitorZ[] = Array.from({ length: count }, (_, id) => ({ id, scared: false, state: 'walk', caught: false, fleeT: 0, graceT: 0, shelter: -1, rideId: '', done: false }));
   const ids = vs.map((_, i) => i);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.min(i, Math.floor(rng.next() * (i + 1)));
@@ -24,9 +24,23 @@ export function createVisitorZ(count: number, rng: Rng): VisitorZ[] {
     ids[i] = ids[j] as number;
     ids[j] = t;
   }
-  for (const id of ids.slice(0, V.scaredCount)) (vs[id] as VisitorZ).scared = true;
+  for (const id of ids.slice(0, V.scaredCount)) {
+    const vz = vs[id] as VisitorZ;
+    vz.scared = true;
+    vz.graceT = rollGrace(spread(id + 1), spread(id + V.spreadSeedGap));
+  }
   return vs;
 }
+
+/** 위기 방문객이 좀비에게 잡히지 않고 버티는 시간: 일부는 금방, 일부는 한참 */
+function rollGrace(a: number, b: number): number {
+  const quick = a < V.graceQuickFrac;
+  const [lo, hi] = quick ? [V.graceQuickMin, V.graceQuickMax] : [V.graceLongMin, V.graceLongMax];
+  return lo + b * (hi - lo);
+}
+
+/** 판 시작 때는 방문객 번호로 고르게 흩뿌린다(무작위 흐름을 건드리지 않는다) */
+const spread = (n: number): number => (n * V.spreadStep) % 1;
 
 /** 판 시작: 모두 길로 돌아가 있고, 겁먹은 방문객을 다시 뽑는다 */
 export function resetVisitors(z: ZombieGame, rng: Rng): void {
@@ -104,7 +118,7 @@ function walkToward(v: Visitor, tx: number, ty: number, speed: number, dtSec: nu
 /** 좀비가 닿으면 방문객이 좀비가 된다 */
 export function catchVisitors(z: ZombieGame, ctx: ZCtx, e: Enemy): void {
   z.vis.forEach((vz, i) => {
-    if (!vz.scared || (vz.state !== 'walk' && vz.state !== 'flee')) return;
+    if (!vz.scared || vz.graceT > 0 || (vz.state !== 'walk' && vz.state !== 'flee')) return;
     const v = ctx.visitors[i];
     if (!v) return;
     if (Math.hypot(v.x - e.x, v.y - e.y) > e.r + V.catchR) return;
@@ -142,6 +156,7 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
       out.push(v);
       return;
     }
+    if (vz.graceT > 0 && active) vz.graceT -= dtSec;
     // 판이 끝나면 숨어 있거나 놀이기구·동행 중이던 방문객이 나와 길로 돌아간다
     if (!active && (vz.state === 'hidden' || vz.state === 'flee' || vz.state === 'escort' || vz.state === 'safeRide')) {
       const sh = ctx.shelters[vz.shelter];
@@ -253,7 +268,7 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
 function spawnCrisis(z: ZombieGame, ctx: ZCtx, dtSec: number): void {
   z.stats.crisisT -= dtSec;
   if (z.stats.crisisT > 0) return;
-  z.stats.crisisT = V.crisisEverySec;
+  z.stats.crisisT = V.crisisGapMin + ctx.rng.next() * (V.crisisGapMax - V.crisisGapMin);
   const crisis = z.vis.reduce((n, v) => n + (v.scared ? 1 : 0), 0);
   if (crisis >= V.scaredCount) return;
   const pool: number[] = [];
@@ -267,6 +282,7 @@ function spawnCrisis(z: ZombieGame, ctx: ZCtx, dtSec: number): void {
   vz.scared = true;
   vz.caught = false;
   vz.done = false;
+  vz.graceT = rollGrace(ctx.rng.next(), ctx.rng.next());
   vz.state = 'flee';
   vz.fleeT = 0;
   vz.shelter = nearestShelter(ctx, v.x, v.y);

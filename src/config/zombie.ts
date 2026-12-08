@@ -377,14 +377,25 @@ export const ZOMBIE = {
   },
 
   visitors: {
-    scaredCount: 6,
+    scaredCount: 9,
     /** 대피소에 숨은 방문객이 이 시간 뒤 안전하게 나와 길로 돌아간다(초) */
     hideSec: 10,
     /** 놀이기구에 태운 방문객이 내려 길로 돌아가기까지(초) */
     safeRideSec: 5,
     /** 위기 방문객이 모자라면 이 간격으로 새로 생긴다(초) */
     crisisEverySec: 7,
-    crisisFirstSec: 12,
+    /** 새 위기 방문객이 생기는 간격은 이 범위에서 무작위(초) */
+    crisisGapMin: 2.5,
+    crisisGapMax: 6,
+    crisisFirstSec: 6,
+    /** 위기 방문객마다 좀비에게 잡히지 않고 버티는 시간(초): 일부는 금방, 일부는 한참 */
+    spreadStep: 0.6180339887,
+    spreadSeedGap: 7,
+    graceQuickFrac: 0.35,
+    graceQuickMin: 0,
+    graceQuickMax: 3,
+    graceLongMin: 12,
+    graceLongMax: 40,
     fearR: 75,
     fleeSpeed: 38,
     arriveDist: 5,
