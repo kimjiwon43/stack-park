@@ -39,7 +39,7 @@ import { createZombieGame } from '../systems/zombie';
 import { paradeEnded } from '../systems/zombieMode';
 import type { ZombieGame, ZombieEvent } from '../systems/zombieState';
 import { PARK } from './layout';
-import { ULT_VEHICLE, ULT_VEHICLE_DEFAULT, blockSkip, endZombieRun, lampSpots, updateZombieWorld, zombieInteract, zombieOn, zombieWalkers } from './zombieWorld';
+import { ULT_VEHICLE, ULT_VEHICLE_DEFAULT, blockSkip, lampSpots, updateZombieWorld, zombieInteract, zombieOn, zombieWalkers } from './zombieWorld';
 
 export type StandKind = 'balloon' | 'cottonCandy' | 'iceCream';
 /** 손에 든 것: 풍선·솜사탕 또는 푸드트럭 음식 모델 */
@@ -1422,9 +1422,8 @@ function ferrisGeom(): { hub: number; rad: number } {
 const ferrisBottomLift = (): number => Math.max(0, ferrisGeom().hub - ferrisGeom().rad - (BALANCE.rides.ferris as WheelRide).cabinDrop);
 const ferrisSpan = (): number => Math.max(1, ferrisGeom().rad * MATH.two);
 
-/** 시간대를 직접 고른다(모바일 메뉴). 진행 중인 한밤의 소동은 접고, 저녁은 좀비 없이, 낮·노을은 평소대로 */
+/** 시간대를 직접 고른다(소동이 없을 때만). 저녁은 좀비 없이, 낮·노을은 평소대로 */
 function pickPhase(g: Game, target: Phase): void {
-  if (zombieOn(g)) endZombieRun(g);
   for (let i = 0; i < Object.keys(NEXT_PHASE).length && g.cycle.phase !== target; i++) g.events.push({ type: 'phase', phase: skipPhase(g.cycle) });
   g.zombie.flow.enabled = target !== 'night';
 }
@@ -1433,7 +1432,8 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   g.timeSec += dt;
 
   // 시간
-  if (intent.phase && intent.phase !== g.cycle.phase) pickPhase(g, intent.phase);
+  // 한밤의 소동 중에는 시간대를 못 바꾼다(판이 끝나야 가능)
+  if (intent.phase && intent.phase !== g.cycle.phase && !zombieOn(g)) pickPhase(g, intent.phase);
   const skip = intent.skipTime && !blockSkip(g);
   const changed = skip ? skipPhase(g.cycle) : tickDayCycle(g.cycle, dt);
   if (changed) g.events.push({ type: 'phase', phase: changed });

@@ -72,7 +72,7 @@ export function boot(): void {
     const merged = mergeIntent(input.read(), touchIntent);
     const picked = timeSel.take();
     const raw = picked ? { ...merged, phase: picked } : merged;
-    timeSel.update(game.cycle.phase);
+    timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);
     if (game.threat !== lastThreat) {

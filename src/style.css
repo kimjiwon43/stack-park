@@ -272,3 +272,6 @@ body.touch #tsel .pad-btn { min-height: 40px; padding: 4px 8px; font-size: 12px;
 .pad-menu { bottom: calc(262px + env(safe-area-inset-bottom)); }
 /* 더블탭 확대 방지 */
 html, body { touch-action: manipulation; }
+
+#tsel.locked { opacity: 0.45; }
+#tsel.locked .pad-btn { pointer-events: none; }
