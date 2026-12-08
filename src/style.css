@@ -275,3 +275,8 @@ html, body { touch-action: manipulation; }
 
 #tsel.locked { opacity: 0.45; }
 #tsel.locked .pad-btn { pointer-events: none; }
+
+/* 스토어 캡처(?shot=): 화면 안내·버튼을 숨긴다 */
+body.shot #hint, body.shot #tsel, body.shot #zstart, body.shot #prompt { display: none; }
+body.shot #game { filter: saturate(1.45) contrast(1.1) brightness(1.12); }
+body.shot #hud, body.shot #clock, body.shot .clock { display: none; }

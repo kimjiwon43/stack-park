@@ -11,6 +11,7 @@ import { createTimeSelect } from './ui/timeSelect';
 import { createHud } from './ui/hud';
 import { createInput } from './ui/input';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
+import type { Phase } from './systems/dayCycle';
 import { createGame, drainEvents, updateGame, type GameEvent } from './world/game';
 import { connectOnline } from './net/online';
 
@@ -19,6 +20,15 @@ export function boot(): void {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game 캔버스 없음');
   const renderer = new Renderer(canvas);
   const game = createGame();
+  // 스토어 캡처용: ?shot=day|dusk|night 이면 시작 연출을 건너뛰고 그 시간대로 시작한다
+  const shotParam = new URLSearchParams(window.location.search).get('shot');
+  let shotPhase: Phase | undefined = shotParam === 'day' || shotParam === 'dusk' || shotParam === 'night' ? shotParam : undefined;
+  if (shotPhase) {
+    game.introT = BALANCE.camera.introSec;
+    game.player.x = BALANCE.camera.overviewX;
+    game.player.y = BALANCE.camera.overviewY;
+    document.body.classList.add('shot');
+  }
   const chat = createChat();
   const input = createInput(window, chat.isOpen);
   // 모바일: 조이스틱 + 행동 버튼
@@ -70,7 +80,8 @@ export function boot(): void {
     // 키보드의 Space/J 소리는 audioLink 가 내고, 화면 버튼은 여기서 같은 소리를 낸다
     if (touchIntent?.interact) audio.sfx('interact');
     const merged = mergeIntent(input.read(), touchIntent);
-    const picked = timeSel.take();
+    const picked = timeSel.take() ?? shotPhase;
+    shotPhase = undefined;
     const raw = picked ? { ...merged, phase: picked } : merged;
     timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
