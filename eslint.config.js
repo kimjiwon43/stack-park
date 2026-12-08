@@ -58,7 +58,7 @@ const BOOT_ONLY = [
 const restrict = (...groups) => ['error', ...groups.flat()];
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules'] },
+  { ignores: ['dist', 'node_modules', 'store'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
