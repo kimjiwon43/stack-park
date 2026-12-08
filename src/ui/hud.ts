@@ -60,7 +60,7 @@ function promptText(g: Game, kind: InteractKind | 'alight'): string {
 }
 
 const HINT = 'WASD 이동 · Space 타기/점프 · J 점프 · 클릭/X/K 직접 발사 · Shift 대시 · C 같이 타기 · Enter 대화 · Z 좀비';
-const HINT_TOUCH = '꾹 누르면 그쪽으로 이동 · 톡 누르면 타기/점프';
+const HINT_TOUCH = '왼쪽 조이스틱 이동 · 오른쪽 타기/받기';
 
 const el = (id: string): HTMLElement => {
   const e = document.getElementById(id);

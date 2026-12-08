@@ -1,11 +1,12 @@
-// 모바일 터치 조작: 화면에 버튼 없이 손가락만으로(꾹=이동, 톡=타기/점프, 다른 손가락 꾹=사격, 두 번 탭=대시).
+// 모바일 터치 조작: 왼쪽 조이스틱 + 오른쪽 엄지 자리 행동 버튼.
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
+import { BALANCE, MATH } from '../config/balance';
 import { noIntent, type Intent } from '../systems/intent';
-import { bindTouchGestures } from './Button';
+import { bindDrag, createButton } from './Button';
 
 export interface TouchPad {
   /** 이번 프레임의 의도(엣지 입력은 읽은 뒤 비운다) */
-  read(nowMs: number): Intent;
+  read(): Intent;
 }
 
 /** 손가락(거친 포인터) 기기인지 — 터치 패드를 띄울지 결정한다.
@@ -39,15 +40,83 @@ export function mergeIntent(a: Intent, b: Intent | null): Intent {
   };
 }
 
-/** 버튼 없는 터치 조작(ui/Button.ts 의 bindTouchGestures 가 손가락을 읽는다) */
+/** 모바일 게임 손맛: 왼쪽 아래 조이스틱(▲▼◀▶) + 오른쪽 아래 엄지 자리의 큰 행동 버튼(Space 대신)과 사격·대시.
+ *  오른쪽 버튼은 엄지가 쉬는 모서리에서 부채꼴로 놓는다(CSS .pad-actions). 사격·대시는 한밤의 소동 중에만 보인다 */
 export function createTouch(root: HTMLElement): TouchPad {
-  const canvas = root.querySelector('#game');
-  if (!(canvas instanceof HTMLElement)) throw new Error('#game 캔버스 없음');
-  const g = bindTouchGestures(canvas);
+  const t = BALANCE.touch;
+  const pad = document.createElement('div');
+  pad.id = 'pad';
+  const stick = document.createElement('div');
+  stick.id = 'stick';
+  for (const [cls, ch] of [['up', '▲'], ['down', '▼'], ['left', '◀'], ['right', '▶']] as const) {
+    const a = document.createElement('span');
+    a.className = `arrow ${cls}`;
+    a.textContent = ch;
+    stick.appendChild(a);
+  }
+  const knob = document.createElement('div');
+  knob.className = 'knob';
+  stick.appendChild(knob);
+  pad.appendChild(stick);
+  const actions = document.createElement('div');
+  actions.className = 'pad-actions';
+  pad.appendChild(actions);
+  root.appendChild(pad);
+
+  let moveX = 0;
+  let moveY = 0;
+  let interact = false;
+  let dash = false;
+  let jump = false;
+  let fire = false;
+
+  const moveStick = (e: PointerEvent): void => {
+    const r = stick.getBoundingClientRect();
+    const max = r.width * MATH.half * t.knobFrac;
+    let dx = e.clientX - (r.left + r.width * MATH.half);
+    let dy = e.clientY - (r.top + r.height * MATH.half);
+    const len = Math.hypot(dx, dy);
+    if (len > max && len > 0) {
+      dx = (dx / len) * max;
+      dy = (dy / len) * max;
+    }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const nx = dx / max;
+    const ny = dy / max;
+    const mag = Math.hypot(nx, ny);
+    if (mag <= t.deadZone) {
+      moveX = 0;
+      moveY = 0;
+      return;
+    }
+    const k = (mag - t.deadZone) / (1 - t.deadZone) / mag;
+    moveX = nx * k;
+    moveY = ny * k;
+  };
+  bindDrag(stick, {
+    onMove: moveStick,
+    onEnd: (): void => {
+      moveX = 0;
+      moveY = 0;
+      knob.style.transform = '';
+    },
+  });
+
+  const add = (key: string, label: string, opts: Parameters<typeof createButton>[2]): void => {
+    createButton(actions, label, opts).el.dataset.k = key;
+  };
+  add('act', '타기\n받기', { onTap: () => (interact = true) });
+  add('fire', '쏘기', { onHold: (held) => (fire = held) });
+  add('dash', '대시', { onTap: () => (dash = true) });
+  add('jump', '점프', { onTap: () => (jump = true) });
+
   return {
-    read(nowMs: number): Intent {
-      const m = g.move(nowMs);
-      return { ...noIntent(), moveX: m.x, moveY: m.y, interact: g.takeTap(), dash: g.takeDash(), fire: g.fire(nowMs) };
+    read(): Intent {
+      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire };
+      interact = false;
+      dash = false;
+      jump = false;
+      return out;
     },
   };
 }

@@ -257,8 +257,8 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       const touch = document.body.classList.contains('touch');
       const ht = touch
         ? mode === 'warning'
-          ? '🧟 곧 좀비가 출몰해요! 다른 손가락으로 꾹 눌러 별사탕을 쏴요 — 가만히 있으면 안 나가요!'
-          : '꾹: 이동 · 다른 손가락 꾹: 별사탕 · 두 번 탭: 대시 · ⚡충전된 놀이기구 톡: 정화 파동 탑승'
+          ? '🧟 곧 좀비가 출몰해요! 오른쪽 「쏘기」를 누르고 있는 동안 별사탕이 나가요'
+          : '쏘기 꾹: 별사탕 · 대시 · ⚡충전된 놀이기구에서 타기: 정화 파동 · 위기 방문객에게 다가가면 구출'
         : mode === 'warning'
           ? '🧟 곧 좀비가 출몰해요! 클릭 / X / K 로 별사탕을 쏴요 — 가만히 있으면 쏘지 않아요!'
           : first
@@ -271,7 +271,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       if (mode === 'dawn' && z.result && z.flow.t >= Z.dawn.cardAfterSec) {
         const res = z.result;
         const stars = Array.from({ length: Z.result.starAt.length + 1 }, (_, i) => `<span class="${i < res.stars ? 'on' : ''}">★</span>`).join('');
-        const dismiss = z.flow.t >= Z.dawn.cardMinSec ? (document.body.classList.contains('touch') ? '화면을 톡' : 'Space') + ': 낮으로 돌아가기' : '';
+        const dismiss = z.flow.t >= Z.dawn.cardMinSec ? (document.body.classList.contains('touch') ? '타기 버튼' : 'Space') + ': 낮으로 돌아가기' : '';
         ct = `<b>☀ 새벽이 밝았어요</b><div class="zstars">${stars}</div><div>구한 방문객 ${res.saved}/${res.total} · 정화 ${res.purified} · 기절 ${res.faints}회${res.bossDown ? ' · 보스 정복!' : ''}</div><small>${dismiss}</small>`;
       } else if (z.fighter.faintT > 0) {
         ct = `<b>😵 기절!</b><div>${Math.ceil(z.fighter.faintT)}초 뒤 정문 앞에서 일어나요</div>`;

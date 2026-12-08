@@ -1,6 +1,6 @@
 // 탭·클릭 입력은 이 파일에서만 받는다(G-11). 버튼은 최소 44px, 연타 잠금.
 // 모바일 터치 패드와 앞으로의 UI 버튼이 모두 이 함수를 쓴다.
-import { BALANCE, MATH } from '../config/balance';
+import { BALANCE } from '../config/balance';
 
 export interface PadButton {
   readonly el: HTMLButtonElement;
@@ -43,7 +43,7 @@ export function bindDrag(el: HTMLElement, h: DragHandlers): void {
 export function bindHold(el: HTMLElement, onHold: (held: boolean) => void): void {
   let down = false;
   el.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.pointerType !== 'mouse') return; // 손가락은 bindTouchGestures 가 맡는다
+    if (e.button !== 0 || e.pointerType !== 'mouse') return;
     down = true;
     onHold(true);
   });
@@ -55,91 +55,6 @@ export function bindHold(el: HTMLElement, onHold: (held: boolean) => void): void
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
   el.addEventListener('pointerleave', end);
-}
-
-export interface TouchGestures {
-  /** 이번 프레임의 이동 방향(화면 기준, 길이 0..1) */
-  move(nowMs: number): { x: number; y: number };
-  /** 사격을 누르고 있는가 */
-  fire(nowMs: number): boolean;
-  /** 톡(타기/점프) — 읽으면 비운다 */
-  takeTap(): boolean;
-  /** 두 번 탭(대시) — 읽으면 비운다 */
-  takeDash(): boolean;
-}
-
-/** 버튼 없는 화면 터치 조작. 손가락 위치는 화면의 캐릭터 자리(가로 가운데, 세로 centerY)를 기준으로 방향이 된다 */
-export function bindTouchGestures(el: HTMLElement): TouchGestures {
-  const c = BALANCE.touch.gesture;
-  interface Finger { id: number; x: number; y: number; t0: number; moved: boolean; second: boolean }
-  let primary: Finger | null = null;
-  let extra = 0;
-  let lastTapEnd = -Infinity;
-  let tap = false;
-  let dash = false;
-  const rel = (e: PointerEvent): { x: number; y: number } => ({ x: e.clientX, y: e.clientY });
-
-  el.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    if (primary) {
-      extra += 1;
-      return;
-    }
-    primary = { id: e.pointerId, ...rel(e), t0: e.timeStamp, moved: false, second: e.timeStamp - lastTapEnd < c.doubleTapMs };
-  });
-  el.addEventListener('pointermove', (e) => {
-    if (!primary || primary.id !== e.pointerId) return;
-    const p = rel(e);
-    if (Math.hypot(p.x - primary.x, p.y - primary.y) > c.tapSlopPx) primary.moved = true;
-    primary.x = p.x;
-    primary.y = p.y;
-  });
-  const end = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') return;
-    if (!primary || primary.id !== e.pointerId) {
-      if (extra > 0) extra -= 1;
-      return;
-    }
-    const dur = e.timeStamp - primary.t0;
-    if (!primary.moved && dur < c.tapMs) {
-      if (primary.second) dash = true;
-      else tap = true;
-      lastTapEnd = e.timeStamp;
-    }
-    primary = null;
-  };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-
-  const doubleHold = (f: Finger, nowMs: number): boolean => f.second && !f.moved && nowMs - f.t0 > c.fireHoldMs;
-  return {
-    move(nowMs) {
-      const f = primary;
-      if (!f || (f.second && !f.moved) || nowMs - f.t0 < c.moveDelayMs) return { x: 0, y: 0 };
-      const r = el.getBoundingClientRect();
-      const dx = f.x - (r.left + r.width * MATH.half);
-      const dy = f.y - (r.top + r.height * BALANCE.view.centerY);
-      const len = Math.hypot(dx, dy);
-      if (len <= c.deadPx) return { x: 0, y: 0 };
-      const mag = Math.min(1, len / c.fullRadiusPx);
-      return { x: (dx / len) * mag, y: (dy / len) * mag };
-    },
-    fire(nowMs) {
-      return extra > 0 || (primary !== null && doubleHold(primary, nowMs));
-    },
-    takeTap() {
-      const v = tap;
-      tap = false;
-      return v;
-    },
-    takeDash() {
-      const v = dash;
-      dash = false;
-      return v;
-    },
-  };
 }
 
 export interface ButtonOptions {

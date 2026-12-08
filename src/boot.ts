@@ -20,7 +20,7 @@ export function boot(): void {
   const game = createGame();
   const chat = createChat();
   const input = createInput(window, chat.isOpen);
-  // 모바일: 버튼 없는 화면 터치 조작
+  // 모바일: 조이스틱 + 행동 버튼
   const app = document.getElementById('app') ?? document.body;
   const touch = isTouchDevice() ? createTouch(app) : null;
   document.body.classList.toggle('touch', touch !== null);
@@ -60,7 +60,7 @@ export function boot(): void {
     const dtMs = clock.tick(ts - last, !paused);
     last = ts;
     const dtSec = dtMs * BALANCE.time.msToSec;
-    const raw = mergeIntent(input.read(), touch ? touch.read(ts) : null);
+    const raw = mergeIntent(input.read(), touch ? touch.read() : null);
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);
     if (game.threat !== lastThreat) {
