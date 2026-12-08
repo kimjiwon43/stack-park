@@ -2,11 +2,14 @@
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
 import { BALANCE, MATH } from '../config/balance';
 import { noIntent, type Intent } from '../systems/intent';
-import { bindDrag, createButton } from './Button';
+import type { Phase } from '../systems/dayCycle';
+import { bindDrag, bindTap, createButton } from './Button';
 
 export interface TouchPad {
   /** 이번 프레임의 의도(엣지 입력은 읽은 뒤 비운다) */
   read(): Intent;
+  /** 놀이기구·음식 말풍선을 눌러도 「타기/받기」가 되게 한다 */
+  attachPrompt(el: HTMLElement): void;
 }
 
 /** 손가락(거친 포인터) 기기인지 — 터치 패드를 띄울지 결정한다.
@@ -37,12 +40,13 @@ export function mergeIntent(a: Intent, b: Intent | null): Intent {
     dash: Boolean(a.dash || b.dash),
     jump: Boolean(a.jump || b.jump),
     fire: Boolean(a.fire || b.fire),
+    ...(b.phase ? { phase: b.phase } : a.phase ? { phase: a.phase } : {}),
   };
 }
 
 /** 모바일 게임 손맛: 왼쪽 아래 조이스틱(▲▼◀▶) + 오른쪽 아래 엄지 자리의 큰 행동 버튼(Space 대신)과 사격·대시.
  *  오른쪽 버튼은 엄지가 쉬는 모서리에서 부채꼴로 놓는다(CSS .pad-actions). 사격·대시는 한밤의 소동 중에만 보인다 */
-export function createTouch(root: HTMLElement): TouchPad {
+export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
   const t = BALANCE.touch;
   const pad = document.createElement('div');
   pad.id = 'pad';
@@ -69,6 +73,11 @@ export function createTouch(root: HTMLElement): TouchPad {
   let dash = false;
   let jump = false;
   let fire = false;
+  let invite = false;
+  let accept = false;
+  let decline = false;
+  let overview = false;
+  let phase: Phase | undefined;
 
   const moveStick = (e: PointerEvent): void => {
     const r = stick.getBoundingClientRect();
@@ -110,13 +119,48 @@ export function createTouch(root: HTMLElement): TouchPad {
   add('dash', '대시', { onTap: () => (dash = true) });
   add('jump', '점프', { onTap: () => (jump = true) });
 
+  // 더보기(⋯): 시간대 고르기 · 같이 타기 · 전체 보기 · 대화. 평소엔 접어 둬서 화면이 깔끔하다
+  const menu = document.createElement('div');
+  menu.className = 'pad-menu';
+  menu.hidden = true;
+  const toggle = createButton(actions, '⋯', { onTap: () => (menu.hidden = !menu.hidden) });
+  toggle.el.dataset.k = 'more';
+  const close = (): void => {
+    menu.hidden = true;
+  };
+  const item = (label: string, run: () => void): void => {
+    createButton(menu, label, {
+      onTap: () => {
+        run();
+        close();
+      },
+    }).el.className = 'pad-btn menu-item';
+  };
+  item('☀ 낮', () => (phase = 'day'));
+  item('🌇 노을', () => (phase = 'dusk'));
+  item('🌙 저녁\n(좀비 없음)', () => (phase = 'night'));
+  item('🙋 같이 탈래요?', () => (invite = true));
+  item('✅ 수락', () => (accept = true));
+  item('❌ 거절', () => (decline = true));
+  item('🗺 전체 보기', () => (overview = true));
+  item('💬 대화', openChat);
+  pad.appendChild(menu);
+
   return {
     read(): Intent {
-      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire };
+      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire, invite, accept, decline, overview, ...(phase ? { phase } : {}) };
       interact = false;
       dash = false;
       jump = false;
+      invite = false;
+      accept = false;
+      decline = false;
+      overview = false;
+      phase = undefined;
       return out;
+    },
+    attachPrompt(el: HTMLElement): void {
+      bindTap(el, () => (interact = true));
     },
   };
 }

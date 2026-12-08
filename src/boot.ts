@@ -22,9 +22,11 @@ export function boot(): void {
   const input = createInput(window, chat.isOpen);
   // 모바일: 조이스틱 + 행동 버튼
   const app = document.getElementById('app') ?? document.body;
-  const touch = isTouchDevice() ? createTouch(app) : null;
+  const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
   document.body.classList.toggle('touch', touch !== null);
   const hud = createHud();
+  const promptEl = document.getElementById('prompt');
+  if (touch && promptEl) touch.attachPrompt(promptEl);
   const clock = createClock();
   // 이벤트는 한 곳(bus)으로 모은다. 오디오 등은 bus.on(...) 으로 붙인다.
   const bus = createEventBus<GameEvent>();

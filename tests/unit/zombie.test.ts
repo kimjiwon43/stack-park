@@ -804,6 +804,21 @@ describe('월드 연동(Game)', () => {
     expect(g.zombie.vis.filter((v) => v.scared).length).toBe(Z.visitors.scaredCount);
   });
 
+  it('모바일 메뉴로 시간대를 고르면 바로 바뀌고, 저녁은 좀비 없이 시작한다', () => {
+    const g = createGame();
+    step(g, DT, {}, { phase: 'dusk' });
+    expect(g.cycle.phase).toBe('dusk');
+    expect(g.zombie.flow.enabled).toBe(true);
+    step(g, DT, {}, { phase: 'night' });
+    expect(g.cycle.phase).toBe('night');
+    expect(g.zombie.flow.enabled).toBe(false);
+    step(g, 30);
+    expect(g.zombie.flow.mode).toBe('off');
+    step(g, DT, {}, { phase: 'day' });
+    expect(g.cycle.phase).toBe('day');
+    expect(g.zombie.flow.enabled).toBe(true);
+  });
+
   it('가만히 있으면 사격하지 않고, 발사를 누르는 동안에만 별사탕이 나간다', () => {
     const g = createGame();
     toNight(g);

@@ -57,6 +57,15 @@ export function bindHold(el: HTMLElement, onHold: (held: boolean) => void): void
   el.addEventListener('pointerleave', end);
 }
 
+/** 요소를 톡 누르면 onTap (말풍선 같은 비버튼 요소를 눌리게 할 때). 탭·포인터는 이 파일에서만(G-11) */
+export function bindTap(el: HTMLElement, onTap: () => void): void {
+  el.addEventListener('pointerdown', (e) => e.preventDefault());
+  el.addEventListener('pointerup', (e) => {
+    e.preventDefault();
+    onTap();
+  });
+}
+
 export interface ButtonOptions {
   /** 한 번 누를 때(짧게 떼면) 호출 */
   onTap?: () => void;

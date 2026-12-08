@@ -86,6 +86,13 @@ function returnToDay(g: Game): void {
   if (g.cycle.phase === 'night') g.events.push({ type: 'phase', phase: skipPhase(g.cycle) });
 }
 
+/** 시간대를 직접 고르기 전에 진행 중인 소동을 접는다 */
+export function endZombieRun(g: Game): void {
+  endRun(g.zombie);
+  g.zombie.flow.mode = 'off';
+  g.zombie.flow.openIn = -1;
+}
+
 /** T(시간 건너뛰기): 소동 중에는 막는다. 막았으면 true */
 export function blockSkip(g: Game): boolean {
   if (!zombieOn(g)) return false;

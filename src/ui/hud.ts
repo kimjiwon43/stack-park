@@ -30,6 +30,11 @@ const PROMPT_TEXT: Readonly<Record<InteractKind | 'alight', string>> = {
   alight: 'Space: 내리기',
 } as Record<InteractKind | 'alight', string>;
 
+/** 모바일: 키보드 안내를 화면 조작 안내로 바꾼다(말풍선을 눌러도 되고 「타기/받기」 버튼도 된다) */
+function touchify(s: string): string {
+  return s.replace(/^Space: /, '👆 ').replace('C: 🙋 같이 탈래요? 물어보기', '⋯ 메뉴 › 🙋 같이 탈래요?').replace(' · C 같이 타기', ' · ⋯ 같이 탈래요?').replace(/Space 로/g, '타기 버튼으로').replace(/Space 또는 C/g, '타기 버튼');
+}
+
 /** 지금 타고 있는 인원(나 + 온라인 친구들) */
 function ridersOn(g: Game, rideId: string): number {
   let n = g.mode.kind === 'riding' && g.mode.rideId === rideId ? 1 : 0;
@@ -127,7 +132,8 @@ export function createHud(): Hud {
       const kind = g.prompt?.kind ?? null;
       const darkLamp = g.zombie.flow.mode === 'night' && !kind ? nearestDarkLamp(g.zombie.lamps, g.player.x, g.player.y) : null;
       const nearNpc = !kind && !darkLamp && g.zombie.flow.mode === 'off' && !g.buddy && g.mode.kind === 'walking' ? nearestVisitor(g, BALANCE.visitors.askReach) : null;
-      const pTxt = kind ? promptText(g, kind) : darkLamp ? 'Space: 💡 가로등 다시 켜기!' : nearNpc ? 'C: 🙋 같이 탈래요? 물어보기' : '';
+      const pRaw = kind ? promptText(g, kind) : darkLamp ? 'Space: 💡 가로등 다시 켜기!' : nearNpc ? 'C: 🙋 같이 탈래요? 물어보기' : '';
+      const pTxt = document.body.classList.contains('touch') ? touchify(pRaw) : pRaw;
       if (pTxt !== promptSig) {
         promptSig = pTxt;
         prompt.textContent = pTxt;

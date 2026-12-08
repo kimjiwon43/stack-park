@@ -403,7 +403,7 @@ export const BALANCE = {
       modelScale: { slideChute: 0.16, slideRaft: 0.3, waterSlideTower: 0.3 } as Partial<Record<ModelId, number>>,
     },
     sky: { dusk: 0.3, night: 0.14, edgeGlow: 0.08 },
-    held: { liftExtra: -2, sway: 0.18, swayHz: 3.2, handSide: 0.55 },
+    held: { liftExtra: -2, sway: 0.18, swayHz: 3.2, handSide: 0.55, foodScale: 2.3, foodLiftFrac: 0.42, foodForward: 5, foodSide: 4.5 },
     starAlphaMin: 0.25,
     ghostAlpha: 0.55,
   },

@@ -250,3 +250,12 @@ body.touch #zcard { font-size: 14px; padding: 12px 16px; }
 body.touch #banner.zombie { top: 84px; font-size: 18px; }
 
 body.zmode #hint { display: none; }
+
+/* 모바일 더보기 메뉴: 시간대·같이 타기·전체 보기·대화 */
+.pad-actions .pad-btn[data-k='more'] { width: 46px; height: 46px; right: calc(150px + env(safe-area-inset-right)); bottom: calc(138px + env(safe-area-inset-bottom)); font-size: 20px; min-width: 0; min-height: 0; }
+.pad-menu { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(196px + env(safe-area-inset-bottom)); width: min(260px, 70vw);
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 10px; z-index: 6; border-radius: 16px;
+  background: color-mix(in srgb, var(--ui-shade) 88%, transparent); border: 2px solid color-mix(in srgb, var(--ui-cyan) 60%, transparent); }
+.pad-menu[hidden] { display: none; }
+.pad-menu .menu-item { position: static; border-radius: 12px; min-height: 48px; font-size: 13px; white-space: pre-line; line-height: 1.2; padding: 4px 6px; }
+body.touch #prompt { pointer-events: auto; cursor: pointer; padding: 10px 16px; font-size: 15px; }

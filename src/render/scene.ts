@@ -1,5 +1,5 @@
 // 게임 상태 → 그릴 물체 목록. 정적 배치 + 놀이기구 회전 + 플레이어·들고 있는 것·방문객·퍼레이드.
-import { BALANCE, MATH, type DropKind } from '../config/balance';
+import { BALANCE, FOOD_SPOTS, MATH, type DropKind } from '../config/balance';
 import { PALETTE } from '../config/palette';
 import { MODELS, type ModelId } from '../models';
 import { facingYaw } from '../systems/mathx';
@@ -106,6 +106,8 @@ function walkMotion(it: RenderItem, phase: number, dirX: number, dirY: number): 
   it.lx = dirX * BALANCE.squash.lean;
   it.ly = dirY * BALANCE.squash.lean;
 }
+
+const HELD_FOOD: ReadonlySet<ModelId> = new Set(FOOD_SPOTS.flatMap((s) => (s.kind === 'truck' ? (s.menu ?? []).map((m) => m.model) : [])));
 
 export function collectItems(g: Game, list: ItemList): void {
   list.reset();
@@ -235,6 +237,23 @@ export function collectItems(g: Game, list: ItemList): void {
   // 양손에 든 것(풍선·솜사탕 등) — 첫 번째는 오른손, 두 번째는 왼손
   p.held.forEach((item, i) => {
     const side = i === 0 ? 1 : -1;
+    if (HELD_FOOD.has(item)) {
+      // 푸드트럭 음식은 손에 쥔 채 몸 앞쪽에 크게 보인다(상점마다 모양이 다르다)
+      const H = BALANCE.render.held;
+      const fx = -Math.sin(p.yaw);
+      const fy = Math.cos(p.yaw);
+      const f = list.push(item, p.x + fx * H.foodForward + fy * -side * H.foodSide, p.y + fy * H.foodForward + fx * side * H.foodSide, p.yaw);
+      f.sxy = H.foodScale;
+      f.sz = H.foodScale;
+      f.lift = pl.lift + (MODELS.player.frames[0]?.h ?? 0) * pl.sz * H.foodLiftFrac;
+      f.ax = pl.ax;
+      f.ay = pl.ay;
+      f.bias = pl.bias + MATH.half;
+      f.shadow = 0;
+      f.lx = pl.lx;
+      f.ly = pl.ly;
+      return;
+    }
     const sway = Math.sin(t * BALANCE.render.held.swayHz + i) * BALANCE.render.held.sway;
     const h = list.push(item, p.x, p.y, p.yaw + side * BALANCE.render.held.handSide + sway);
     h.lift = pl.lift + (MODELS.player.frames[0]?.h ?? 0) * pl.sz + BALANCE.render.held.liftExtra;
