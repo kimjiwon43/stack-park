@@ -6,10 +6,10 @@ import type { ModelId } from '../models';
 import { queueFinale } from '../systems/fireworks';
 import { pop, spawn } from '../systems/particles';
 import { tickZombie, zombieToggle, dismissCard, endRun, type ZombieTick } from '../systems/zombie';
-import { relightLamp } from '../systems/zombieEnemies';
+import { boardRideBurst, relightLamp } from '../systems/zombieEnemies';
 import { nearestDarkLamp } from '../systems/zombieLamps';
 import { healPlayer } from '../systems/zombiePlayer';
-import { chargeReady, startUltimate } from '../systems/zombieUlt';
+import { chargeReady } from '../systems/zombieUlt';
 import { boardEscortsToRide, escortCount } from '../systems/zombieVisitors';
 import { isActive } from '../systems/zombieMode';
 import type { Visitor } from '../systems/visitors';
@@ -110,14 +110,12 @@ export function zombieInteract(g: Game): boolean {
   const ctx = makeCtx(g);
   const charge = near ? z.charges.find((c) => c.id === near.id) : undefined;
   if (charge) {
-    // 구출해서 데리고 온 방문객이 있으면 놀이기구에 함께 태워 안전 대피 — 그 탑승은 낮·밤 평소와 똑같이 즐긴다(필살기로 가로채지 않는다)
-    if (mode === 'night' && escortCount(z) > 0) {
-      boardEscortsToRide(z, ctx, charge.id, charge.x, charge.y);
-      return false;
+    // 놀이기구 탑승은 낮·노을·밤 모두 똑같다: 그 기구에 그대로 앉아 탄다(따로 튀어나와 돌아다니지 않는다).
+    // 밤에는 구출한 방문객을 함께 태워 대피시키고, 충전된 기구라면 타는 순간 주변 좀비를 정화하는 파동이 퍼진다
+    if (mode === 'night') {
+      if (escortCount(z) > 0) boardEscortsToRide(z, ctx, charge.id, charge.x, charge.y);
+      if (chargeReady(charge)) boardRideBurst(z, ctx, charge);
     }
-    // 충전 완료 기구: 기구별 필살 탑승(spinAura / fireworkRain / shockwave / ram). Space 를 여기서 소비한다
-    if (mode === 'night' && chargeReady(charge) && startUltimate(z, ctx, charge.id, p)) return true;
-    // 충전 중이면 평범한 탑승(타는 동안은 좀비가 건드릴 수 없다)
     return false;
   }
   // 꺼진 가로등 앞에서 Space → 재점화(20초 안전지대 + 주변 충격)

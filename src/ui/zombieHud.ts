@@ -160,7 +160,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       if (e.type === 'waveStart') return `🌙 ${e.wave}파 시작!`;
       if (e.type === 'bossSpawn') return '🧸 거대 곰 인형 좀비 등장!';
       if (e.type === 'dawn') return '☀ 새벽이 밝았어요';
-      if (e.type === 'ultimate') return `⚡ ${RIDE_LABEL[e.ride]} 필살 탑승!`;
+      if (e.type === 'ultimate') return `⚡ ${RIDE_LABEL[e.ride]} 정화 파동 탑승!`;
       if (e.type === 'fever') return '🌟 시티팝 피버 타임!';
       if (e.type === 'twist') {
         return e.kind === 'shower'
@@ -258,12 +258,12 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       const ht = touch
         ? mode === 'warning'
           ? '🧟 곧 좀비가 출몰해요! 다른 손가락으로 꾹 눌러 별사탕을 쏴요 — 가만히 있으면 안 나가요!'
-          : '꾹: 이동 · 다른 손가락 꾹: 별사탕 · 두 번 탭: 대시 · ⚡충전된 놀이기구 톡: 필살 탑승'
+          : '꾹: 이동 · 다른 손가락 꾹: 별사탕 · 두 번 탭: 대시 · ⚡충전된 놀이기구 톡: 정화 파동 탑승'
         : mode === 'warning'
           ? '🧟 곧 좀비가 출몰해요! 클릭 / X / K 로 별사탕을 쏴요 — 가만히 있으면 쏘지 않아요!'
           : first
-            ? '클릭 / X / K: 별사탕 발사 · Shift: 대시 · ⚡충전된 놀이기구 Space: 필살 탑승 · 위기 방문객 구출!'
-            : '클릭/X/K 발사 · Shift 대시 · ⚡놀이기구 Space: 필살 탑승 · 꺼진 가로등 Space: 재점화';
+            ? '클릭 / X / K: 별사탕 발사 · Shift: 대시 · ⚡충전된 놀이기구 Space: 정화 파동 탑승 · 위기 방문객 구출!'
+            : '클릭/X/K 발사 · Shift 대시 · ⚡놀이기구 Space: 정화 파동 탑승 · 꺼진 가로등 Space: 재점화';
       hintSig = setText(hint, hintSig, ht);
 
       // 카드: 기절 / 새벽 결과

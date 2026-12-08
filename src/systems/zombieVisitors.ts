@@ -16,7 +16,7 @@ const scratch: PathSample = { x: 0, y: 0, dx: 0, dy: 1 };
 const BODY = BALANCE.player.radius * BALANCE.zombie.enemy.separation;
 
 export function createVisitorZ(count: number, rng: Rng): VisitorZ[] {
-  const vs: VisitorZ[] = Array.from({ length: count }, (_, id) => ({ id, scared: false, state: 'walk', caught: false, fleeT: 0, shelter: -1, rideId: '' }));
+  const vs: VisitorZ[] = Array.from({ length: count }, (_, id) => ({ id, scared: false, state: 'walk', caught: false, fleeT: 0, shelter: -1, rideId: '', done: false }));
   const ids = vs.map((_, i) => i);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.min(i, Math.floor(rng.next() * (i + 1)));
@@ -33,8 +33,8 @@ export function resetVisitors(z: ZombieGame, rng: Rng): void {
   z.vis = createVisitorZ(z.vis.length, rng);
 }
 
-export const savedCount = (z: ZombieGame): number => z.vis.reduce((n, v) => n + (v.scared && !v.caught ? 1 : 0), 0);
-export const scaredTotal = (z: ZombieGame): number => z.vis.reduce((n, v) => n + (v.scared ? 1 : 0), 0);
+export const savedCount = (z: ZombieGame): number => z.stats.recycled + z.vis.reduce((n, v) => n + (v.scared && !v.caught ? 1 : 0), 0);
+export const scaredTotal = (z: ZombieGame): number => z.stats.recycled + z.vis.reduce((n, v) => n + (v.scared ? 1 : 0), 0);
 export const escortCount = (z: ZombieGame): number => z.vis.reduce((n, v) => n + (v.state === 'escort' ? 1 : 0), 0);
 export const safeRideCount = (z: ZombieGame): number => z.vis.reduce((n, v) => n + (v.state === 'safeRide' ? 1 : 0), 0);
 /** 렌더가 숨길 방문객인가 */
@@ -46,6 +46,7 @@ export function boardEscortsToRide(z: ZombieGame, ctx: ZCtx, rideId: string, rx:
   z.vis.forEach((vz, i) => {
     if (vz.state !== 'escort') return;
     vz.state = 'safeRide';
+    vz.fleeT = 0;
     vz.rideId = rideId;
     vz.caught = false;
     const v = ctx.visitors[i];
@@ -122,6 +123,7 @@ export function releaseVisitor(z: ZombieGame, ctx: ZCtx, e: Enemy): void {
   v.x = e.x;
   v.y = e.y;
   vz.state = 'return';
+  vz.done = true;
   vz.caught = false;
   e.fromVisitor = -1;
 }
@@ -153,7 +155,26 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
     if (vz.state === 'safeRide') {
       v.moving = false;
       v.state = 'watch';
+      vz.fleeT += dtSec;
+      if (vz.fleeT >= V.safeRideSec) {
+        vz.rideId = '';
+        vz.state = 'return';
+        vz.done = true;
+      }
       return;
+    }
+    if (vz.state === 'hidden') {
+      vz.fleeT += dtSec;
+      if (vz.fleeT >= V.hideSec && active) {
+        const sh = ctx.shelters[vz.shelter];
+        if (sh) {
+          v.x = sh.x;
+          v.y = sh.y;
+        }
+        vz.state = 'return';
+        vz.done = true;
+      }
+      if (vz.state === 'hidden') return;
     }
     if (vz.state === 'escort' && p) {
       escortSlot += 1;
@@ -164,7 +185,7 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
       return;
     }
     if (vz.state === 'walk' || vz.state === 'return') {
-      if (canRescue && p && escortCount(z) < V.escortMax && Math.hypot(p.x - v.x, p.y - v.y) <= V.rescueR) {
+      if (canRescue && !vz.done && p && escortCount(z) < V.escortMax && Math.hypot(p.x - v.x, p.y - v.y) <= V.rescueR) {
         vz.state = 'escort';
         ctx.fx.heart(v.x, v.y, 0, false);
         ctx.emit({ type: 'rescue', x: v.x, y: v.y });
@@ -195,12 +216,14 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
       vz.fleeT += dtSec;
       if (!sh) {
         vz.state = 'hidden';
+        vz.fleeT = 0;
         return;
       }
       const left = walkToward(v, sh.x, sh.y, V.fleeSpeed, dtSec, ctx);
       vz.state = 'flee';
       if (left <= V.arriveDist || vz.fleeT >= V.fleeTimeoutSec) {
         vz.state = 'hidden';
+        vz.fleeT = 0;
         v.moving = false;
       }
       return;
@@ -212,9 +235,41 @@ export function tickZombieVisitors(z: ZombieGame, ctx: ZCtx, dtSec: number, p?: 
       if (left <= V.returnArrive) {
         v.s = s;
         vz.state = 'walk';
+        if (vz.done) {
+          // 위기를 벗어났다: 평범한 방문객으로 돌아가고 구한 수에 들어간다
+          vz.done = false;
+          vz.scared = false;
+          z.stats.recycled += 1;
+        }
         out.push(v);
       }
     }
   });
+  if (z.flow.mode === 'night') spawnCrisis(z, ctx, dtSec);
   return out;
+}
+
+/** 위기 방문객이 모자라면 길을 걷던 방문객 하나가 새로 위기에 빠진다(좀비 소동 내내 계속 구할 사람이 생긴다) */
+function spawnCrisis(z: ZombieGame, ctx: ZCtx, dtSec: number): void {
+  z.stats.crisisT -= dtSec;
+  if (z.stats.crisisT > 0) return;
+  z.stats.crisisT = V.crisisEverySec;
+  const crisis = z.vis.reduce((n, v) => n + (v.scared ? 1 : 0), 0);
+  if (crisis >= V.scaredCount) return;
+  const pool: number[] = [];
+  z.vis.forEach((vz, i) => {
+    if (!vz.scared && vz.state === 'walk' && ctx.visitors[i]) pool.push(i);
+  });
+  if (pool.length === 0) return;
+  const i = pool[Math.min(pool.length - 1, Math.floor(ctx.rng.next() * pool.length))] as number;
+  const vz = z.vis[i] as VisitorZ;
+  const v = ctx.visitors[i] as Visitor;
+  vz.scared = true;
+  vz.caught = false;
+  vz.done = false;
+  vz.state = 'flee';
+  vz.fleeT = 0;
+  vz.shelter = nearestShelter(ctx, v.x, v.y);
+  ctx.fx.puff(v.x, v.y);
+  ctx.emit({ type: 'notice', text: '🙋 위기에 빠진 방문객이 또 나타났어요! 구해 주세요' });
 }

@@ -741,7 +741,7 @@ describe('월드 연동(Game)', () => {
     expect(g.mode.kind).toBe('riding');
   });
 
-  it('켜져 있으면 퍼레이드가 끝난 뒤 자동으로 한 번 열리고, 미충전 기구는 안전 탑승(무적) · 충전 기구는 필살 탑승이 된다', () => {
+  it('켜져 있으면 퍼레이드가 끝난 뒤 자동으로 한 번 열리고, 어느 기구든 평소처럼 그대로 타고(무적), 충전 기구는 타는 순간 정화 파동이 퍼진다', () => {
     const g = createGame();
     toNight(g);
     let opened = false;
@@ -762,7 +762,7 @@ describe('월드 연동(Game)', () => {
     step(g, 0.1, {}, { interact: true });
     expect(g.mode.kind).toBe('riding');
     expect(hittable(g.zombie)).toBe(false);
-    // Space 로 내린 뒤 충전하고 Space → 필살 정화 파동 + 놀이기구 탑승(무적!)
+    // Space 로 내린 뒤 충전하고 Space → 정화 파동이 퍼지고 그 기구에 그대로 앉아 탄다(따로 튀어나오지 않는다)
     step(g, 0.5);
     step(g, DT, {}, { interact: true });
     step(g, 0.6);
@@ -771,10 +771,37 @@ describe('월드 연동(Game)', () => {
     if (c) c.charge = c.chargeSec;
     g.zombie.fighter.hearts = Z.player.hearts;
     step(g, DT, {}, { interact: true });
-    // 필살 탑승은 일반 탑승이 아니라 별도 상태: 걷기 모드를 유지한 채 기구별 효과가 돌고, 그동안 무적이다
-    expect(g.zombie.ult.active).toBe(true);
+    expect(g.zombie.ult.active).toBe(false);
+    expect(g.mode.kind).toBe('riding');
     expect(hittable(g.zombie)).toBe(false);
     expect(g.events.some((e) => e.type === 'ultimate')).toBe(true);
+    expect(c?.charge ?? 0).toBeLessThan(1);
+  });
+
+  it('구한 방문객은 내려서 길로 돌아가고, 위기 방문객은 계속 새로 생긴다', () => {
+    const g = createGame();
+    toNight(g);
+    step(g, DT, {}, { zombie: true });
+    step(g, Z.warningSec + 0.5);
+    const first = g.zombie.vis.findIndex((v) => v.scared);
+    const vz = g.zombie.vis[first];
+    if (!vz) throw new Error('vis');
+    vz.state = 'safeRide';
+    vz.fleeT = 0;
+    const before = g.zombie.stats.recycled;
+    g.zombie.fighter.hearts = Z.player.hearts;
+    g.player.x = 900;
+    g.player.y = 900;
+    for (let i = 0; i < 60 / DT; i++) {
+      g.zombie.fighter.hearts = Z.player.hearts;
+      step(g, DT);
+      if (g.zombie.stats.recycled > before) break;
+    }
+    expect(g.zombie.stats.recycled).toBeGreaterThan(before);
+    expect(vz.scared).toBe(false);
+    // 위기 방문객은 항상 채워진다
+    step(g, Z.visitors.crisisEverySec * 3);
+    expect(g.zombie.vis.filter((v) => v.scared).length).toBe(Z.visitors.scaredCount);
   });
 
   it('가만히 있으면 사격하지 않고, 발사를 누르는 동안에만 별사탕이 나간다', () => {

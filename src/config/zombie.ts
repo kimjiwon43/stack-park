@@ -378,6 +378,13 @@ export const ZOMBIE = {
 
   visitors: {
     scaredCount: 6,
+    /** 대피소에 숨은 방문객이 이 시간 뒤 안전하게 나와 길로 돌아간다(초) */
+    hideSec: 10,
+    /** 놀이기구에 태운 방문객이 내려 길로 돌아가기까지(초) */
+    safeRideSec: 5,
+    /** 위기 방문객이 모자라면 이 간격으로 새로 생긴다(초) */
+    crisisEverySec: 7,
+    crisisFirstSec: 12,
     fearR: 75,
     fleeSpeed: 38,
     arriveDist: 5,

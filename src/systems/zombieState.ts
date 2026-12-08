@@ -196,6 +196,8 @@ export interface VisitorZ {
   shelter: number;
   /** 안전하게 태워 준 놀이기구 id(없으면 '') */
   rideId: string;
+  /** 위기가 끝나 길로 돌아가는 중 — 도착하면 위기 목록에서 빠지고 새 위기 방문객이 뽑힌다 */
+  done: boolean;
 }
 
 export interface Fighter {
@@ -237,6 +239,10 @@ export interface ZombieStats {
   comboT: number;
   bestCombo: number;
   score: number;
+  /** 위기에서 벗어나 길로 돌아간 방문객 누계(대피소 · 놀이기구 · 정화) — 위기 방문객은 계속 새로 생긴다 */
+  recycled: number;
+  /** 다음 위기 방문객이 생길 때까지(초) */
+  crisisT: number;
 }
 
 export interface ZombieGame {

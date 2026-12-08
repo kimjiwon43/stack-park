@@ -25,7 +25,7 @@ export interface ZombieInit {
   readonly revive: { readonly x: number; readonly y: number };
 }
 
-const freshStats = (): ZombieStats => ({ purified: 0, faints: 0, hurts: 0, ultimates: 0, bossDown: false, combo: 0, comboT: 0, bestCombo: 0, score: 0 });
+const freshStats = (): ZombieStats => ({ purified: 0, faints: 0, hurts: 0, ultimates: 0, bossDown: false, combo: 0, comboT: 0, bestCombo: 0, score: 0, recycled: 0, crisisT: BALANCE.zombie.visitors.crisisFirstSec });
 
 export function createZombieGame(init: ZombieInit): ZombieGame {
   const lamps = createLamps(init.lamps, init.rng, init.revive);
