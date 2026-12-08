@@ -2,7 +2,7 @@
 import { BALANCE, MATH } from '../config/balance';
 import type { Rng } from './rng';
 
-export type ParticleKind = 'heart' | 'star' | 'confetti' | 'note' | 'firefly';
+export type ParticleKind = 'heart' | 'star' | 'confetti' | 'note' | 'firefly' | 'mist';
 export type PopId = keyof typeof BALANCE.particles.pops;
 
 export interface Particle {

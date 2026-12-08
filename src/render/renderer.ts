@@ -7,7 +7,7 @@ import { createRng } from '../systems/rng';
 import type { Game } from '../world/game';
 import { ModelBank } from './bake';
 import { buildFloor } from './floor';
-import { collectItems, ItemList, type RenderItem } from './scene';
+import { collectItems, collectRings, ItemList, RingList, type RenderItem } from './scene';
 import { Sprites } from './sprites';
 
 interface Star {
@@ -25,6 +25,10 @@ export class Renderer {
   private readonly sprites = new Sprites();
   private readonly floor: HTMLCanvasElement;
   private readonly list = new ItemList();
+  private readonly rings = new RingList();
+  /** 화면 흔들림(보스 등장·충격파·피격) 오프셋 */
+  private shakeX = 0;
+  private shakeY = 0;
   private readonly stars: Star[] = [];
   private visible: RenderItem[] = [];
   /** 안쪽(저해상도) 크기와 화면 배율 */
@@ -47,15 +51,19 @@ export class Renderer {
   }
 
   /** 창 크기(CSS px)에 맞춰 정수 배율을 고르고 안쪽 해상도를 정한다 */
-  resize(cssW: number, cssH: number): void {
-    const s = Math.max(BALANCE.view.minScale, Math.round(cssW / BALANCE.view.targetW));
-    this.scale = s;
-    this.w = Math.ceil(cssW / s);
-    this.h = Math.ceil(cssH / s);
+  resize(cssW: number, cssH: number, dpr = 1): void {
+    // 배율은 '기기 픽셀' 기준 정수로 고른다 — 화면 배율(125%·150%)이 있어도 도트가 고르게 보인다.
+    // 가로·세로 중 빡빡한 쪽에 맞춰(울트라와이드에서 세로가 잘리지 않게) 안쪽 해상도는 화면을 넘치게(올림) 잡고, 가장자리는 화면 밖으로 잘려 나가므로 어떤 비율·전체화면에서도 빈틈이 없다.
+    const devW = cssW * dpr;
+    const devH = cssH * dpr;
+    const s = Math.max(BALANCE.view.minScale, Math.round(Math.min(devW / BALANCE.view.targetW, devH / BALANCE.view.targetH)));
+    this.scale = s / dpr;
+    this.w = Math.ceil(devW / s);
+    this.h = Math.ceil(devH / s);
     this.canvas.width = this.w;
     this.canvas.height = this.h;
-    this.canvas.style.width = `${this.w * s}px`;
-    this.canvas.style.height = `${this.h * s}px`;
+    this.canvas.style.width = `${(this.w * s) / dpr}px`;
+    this.canvas.style.height = `${(this.h * s) / dpr}px`;
   }
 
   /** 월드 → 안쪽 캔버스 좌표 */
@@ -65,8 +73,8 @@ export class Renderer {
     const s = Math.sin(cam.yaw);
     const dx = x - cam.x;
     const dy = y - cam.y;
-    out.x = Math.round(this.w * MATH.half + cam.zoom * (dx * c + dy * s));
-    out.y = Math.round(this.h * BALANCE.view.centerY + cam.zoom * (-dx * s + dy * c));
+    out.x = Math.round(this.w * MATH.half + this.shakeX + cam.zoom * (dx * c + dy * s));
+    out.y = Math.round(this.h * BALANCE.view.centerY + this.shakeY + cam.zoom * (-dx * s + dy * c));
   }
 
   /** 월드 위치(+높이) → 화면 CSS px (프롬프트 말풍선 위치용) */
@@ -81,6 +89,9 @@ export class Renderer {
     const cam = g.camera;
     const zoom = cam.zoom;
     const R = BALANCE.render;
+    const sh = g.zombie.shake;
+    this.shakeX = sh > 0 ? Math.round(Math.sin(g.timeSec * BALANCE.zombie.fx.shakeHz) * sh) : 0;
+    this.shakeY = sh > 0 ? Math.round(Math.cos(g.timeSec * BALANCE.zombie.fx.shakeHz * MATH.half * MATH.three) * sh) : 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -91,12 +102,20 @@ export class Renderer {
     // 바닥
     const cy = Math.cos(cam.yaw);
     const sy = Math.sin(cam.yaw);
-    const cx0 = this.w * MATH.half;
-    const cy0 = this.h * BALANCE.view.centerY;
+    const cx0 = this.w * MATH.half + this.shakeX;
+    const cy0 = this.h * BALANCE.view.centerY + this.shakeY;
     const margin = LAYOUT.world.margin;
     ctx.setTransform(zoom * cy, -zoom * sy, zoom * sy, zoom * cy, cx0 - zoom * (cam.x * cy + cam.y * sy), cy0 - zoom * (-cam.x * sy + cam.y * cy));
+    // 줌 1 미만(전체 보기)에서 최근접 보간은 층마다 다른 픽셀을 버려 모델이 가루처럼 깨진다 → 그때만 부드러운 보간
+    const minify = zoom < 1;
+    ctx.imageSmoothingEnabled = minify;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.floor, -margin, -margin);
+    // 바닥 원: 가로등 안전지대·충전 링·충격파 예고(같은 변환 위에서 그린다)
+    collectRings(g, this.rings);
+    this.drawRings(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
 
     // 물체 수집·컬링·정렬
     collectItems(g, this.list);
@@ -120,24 +139,24 @@ export class Renderer {
     }
     vis.sort((a, b) => a.sortY - b.sortY);
 
-    // 그림자
-    ctx.fillStyle = PALETTE.shadow;
+    // 그림자: 부드러운 원판 한 장을 타원으로 늘려 그린다(위치는 정수 px, 크기는 소수 허용)
+    const shadowSprite = this.sprites.shadow();
+    ctx.imageSmoothingEnabled = true;
     for (const it of vis) {
       if (it.shadow <= 0) continue;
       const f = this.bank.frame(it.model, it.anim, it.frame);
       const rx = Math.max(f.w, f.d) * MATH.half * R.shadowRadius * it.shadow * zoom * it.sxy;
-      for (const ring of R.shadowRings) {
-        ctx.beginPath();
-        ctx.ellipse(it.sx, it.sy, rx * ring, rx * ring * R.shadowRy, 0, 0, MATH.tau);
-        ctx.fill();
-      }
+      ctx.drawImage(shadowSprite, it.sx - rx, it.sy - rx * R.shadowRy, rx * MATH.two, rx * MATH.two * R.shadowRy);
     }
+    ctx.imageSmoothingEnabled = false;
 
     // 물체: 층을 아래부터 쌓는다
+    ctx.imageSmoothingEnabled = minify;
     let layerCount = 0;
     for (const it of vis) layerCount += this.drawItem(ctx, it, g, false);
     ctx.globalAlpha = R.ghostAlpha;
     for (const it of vis) if (it.ghost) this.drawItem(ctx, it, g, false);
+    ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
     this.stats.items = vis.length;
     this.stats.layers = layerCount;
@@ -153,7 +172,10 @@ export class Renderer {
 
     // Glow 층 + 빛 번짐(가산)
     if (L.lamp > BALANCE.stars.minLevel) {
-      for (const it of vis) this.drawGlow(ctx, it, g);
+      for (const it of vis) {
+        this.drawGlow(ctx, it, g);
+        if (it.aura > 0) this.drawAura(ctx, it, g);
+      }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -184,6 +206,19 @@ export class Renderer {
       ctx.globalAlpha = L.night * BALANCE.render.sky.night;
       ctx.fillStyle = mk(PALETTE.nightTop, null, PALETTE.nightBot);
       ctx.fillRect(0, 0, this.w, this.h);
+      // 시티팝 신스웨이브 네온 호라이즌: 위(마젠타)·아래(시안) 가장자리에서 신비롭게 번지는 빛
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = L.night * BALANCE.render.sky.edgeGlow;
+      const topG = ctx.createLinearGradient(0, 0, 0, this.h * MATH.half);
+      topG.addColorStop(0, PALETTE.bloomPink);
+      topG.addColorStop(1, 'transparent');
+      ctx.fillStyle = topG;
+      ctx.fillRect(0, 0, this.w, this.h * MATH.half);
+      const botG = ctx.createLinearGradient(0, this.h * MATH.half, 0, this.h);
+      botG.addColorStop(0, 'transparent');
+      botG.addColorStop(1, PALETTE.bloomCyan);
+      ctx.fillStyle = botG;
+      ctx.fillRect(0, this.h * MATH.half, this.w, this.h * MATH.half);
     }
     ctx.globalAlpha = 1;
   }
@@ -217,9 +252,49 @@ export class Renderer {
     return n;
   }
 
+  /** 바닥 원들(월드 좌표). 호출 전에 월드 변환이 걸려 있어야 한다 */
+  private drawRings(ctx: CanvasRenderingContext2D): void {
+    const F = BALANCE.zombie.fx;
+    ctx.lineWidth = F.ringStroke;
+    for (let i = 0; i < this.rings.n; i++) {
+      const r = this.rings.items[i];
+      if (!r || r.alpha <= 0) continue;
+      ctx.strokeStyle = r.color;
+      ctx.fillStyle = r.color;
+      ctx.beginPath();
+      if (r.arc >= 1) ctx.arc(r.x, r.y, Math.max(0, r.r), 0, MATH.tau);
+      else ctx.arc(r.x, r.y, r.r, -MATH.halfPi, -MATH.halfPi + MATH.tau * r.arc);
+      if (r.fill > 0 && r.arc >= 1) {
+        ctx.globalAlpha = r.fill;
+        ctx.fill();
+      }
+      ctx.globalAlpha = Math.min(1, r.alpha);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 좀비 발밑의 초록 번짐 — 어두운 저녁에도 모델이 보이게 */
+  private drawAura(ctx: CanvasRenderingContext2D, it: RenderItem, g: Game): void {
+    const f = this.bank.frame(it.model, it.anim, it.frame);
+    const zoom = g.camera.zoom;
+    const size = (f.w + f.d) * zoom * it.sxy * BALANCE.zombie.fx.zombieGlowScale;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = g.light.lamp * BALANCE.zombie.fx.zombieGlowAlpha;
+    const by = it.sy - f.h * it.sz * MATH.half * BALANCE.render.layerStep * zoom;
+    ctx.drawImage(this.sprites.bloom(PALETTE.zombie.glow), it.sx - size * MATH.half, by - size * MATH.half, size, size);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
   private drawGlow(ctx: CanvasRenderingContext2D, it: RenderItem, g: Game): void {
     const f = this.bank.frame(it.model, it.anim, it.frame);
-    if (!f.anchor) return;
+    if (!f.anchor || it.glow <= BALANCE.stars.minLevel) return;
+    // 가로등이 꺼지면 발광 층도 번짐도 같이 꺼진다
+    ctx.globalAlpha = it.glow;
     this.drawItem(ctx, it, g, true);
     // 번짐
     const zoom = g.camera.zoom;
@@ -232,16 +307,24 @@ export class Renderer {
     const B = BALANCE.render.bloom;
     const scale = B.modelScale[it.model] ?? 1;
     const sprite = this.sprites.bloom(a.color);
+    const shimmer = 1 + Math.sin(g.timeSec * B.shimmerHz * MATH.tau + it.x + it.y) * B.shimmerAmp;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true; // 번짐은 부드럽게 늘린다(물체 층은 도트 그대로)
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = g.light.lamp * B.alpha * scale;
+    ctx.globalAlpha = Math.min(1, g.light.lamp * B.alpha * scale * it.glow * shimmer);
     const size = B.radius * MATH.two * zoom * (MATH.half + MATH.half * scale);
     ctx.drawImage(sprite, bx - size * MATH.half, by - size * MATH.half, size, size);
-    if (it.model === 'lamp') {
+    if (it.model === 'lamp' || it.model === 'candyCaneLamp' || it.model === 'planetLamp' || it.model === 'lanternPost') {
       const gs = B.groundRadius * MATH.two * zoom;
-      ctx.globalAlpha = g.light.lamp * B.groundAlpha;
+      ctx.globalAlpha = Math.min(1, g.light.lamp * B.groundAlpha * it.glow * shimmer);
       ctx.drawImage(sprite, it.sx - gs * MATH.half, it.sy - gs * B.groundRy * MATH.half, gs, gs * B.groundRy);
+      // 시티팝 네온 2중 후광(마젠타/시안 교차)으로 신비롭고 화려한 야간 조명 연출
+      const hs = B.haloRadius * MATH.two * zoom * shimmer;
+      const haloColor = Math.floor(it.x + it.y) % MATH.two === 0 ? PALETTE.bloomPink : PALETTE.bloomCyan;
+      ctx.globalAlpha = g.light.lamp * B.haloAlpha * it.glow;
+      ctx.drawImage(this.sprites.bloom(haloColor), it.sx - hs * MATH.half, it.sy - hs * B.groundRy * MATH.half, hs, hs * B.groundRy);
     }
+    ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
@@ -263,10 +346,24 @@ export class Renderer {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = alpha * g.light.lamp;
         const gs = BALANCE.render.bloom.radius * MATH.half;
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(this.sprites.bloom(p.color), px - gs * MATH.half, py - gs * MATH.half, gs, gs);
+        ctx.imageSmoothingEnabled = false;
         ctx.globalAlpha = alpha * g.light.lamp;
         ctx.fillStyle = p.color;
         ctx.fillRect(px, py, 1, 1);
+        ctx.globalCompositeOperation = 'source-over';
+        continue;
+      }
+      if (p.kind === 'mist') {
+        // 으스스한 초록·보라 안개: 크고 옅은 번짐
+        const M = BALANCE.zombie.fx;
+        const gs = BALANCE.render.bloom.radius * MATH.two * zoom * M.mistScale;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(alpha, Math.min(1, p.age)) * M.mistAlpha;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this.sprites.bloom(p.color), px - gs * MATH.half, py - gs * MATH.half, gs, gs);
+        ctx.imageSmoothingEnabled = false;
         ctx.globalCompositeOperation = 'source-over';
         continue;
       }

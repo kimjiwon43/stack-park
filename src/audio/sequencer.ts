@@ -1,7 +1,8 @@
 // 룩어헤드 스텝 시퀀서(순수). 시간은 AudioContext.currentTime 을 호출자가 넘긴다(Date.now·setTimeout 없음).
-// 시간대·퍼레이드 변경은 "다음 마디 경계"에서만 적용한다: 마디 중간에 편곡이 바뀌어 음이 끊기지 않게.
-import { AUDIO, SECTIONS, type Layer, type TimeOfDay } from '../config/audio';
-import { layerTargets, stepEvents, type MusicEvent } from './score';
+// 시간대·퍼레이드·위협 변경은 "다음 마디 경계"에서만 적용한다: 마디 중간에 편곡이 바뀌어 음이 끊기지 않게.
+// 위협(1·2)이 켜져 있으면 위협 편곡이 시간대·퍼레이드보다 우선하고, 0 으로 돌아오면 현재 시간대 편곡으로 복귀한다.
+import { AUDIO, SECTIONS, THREAT, type Layer, type ThreatLevel, type TimeOfDay } from '../config/audio';
+import { arrangementBpm, layerTargets, stepEvents, type MusicEvent } from './score';
 
 export type Scheduled =
   | { readonly kind: 'music'; readonly time: number; readonly stepSec: number; readonly event: MusicEvent }
@@ -10,6 +11,7 @@ export type Scheduled =
       readonly time: number;
       readonly section: TimeOfDay;
       readonly parade: boolean;
+      readonly threat: ThreatLevel;
       readonly targets: Record<Layer, number>;
       readonly reverb: number;
     };
@@ -17,6 +19,7 @@ export type Scheduled =
 export interface SequencerSnapshot {
   readonly section: TimeOfDay;
   readonly parade: boolean;
+  readonly threat: ThreatLevel;
   readonly bar: number;
   readonly step: number;
   readonly nextTime: number;
@@ -25,6 +28,7 @@ export interface SequencerSnapshot {
 export interface Sequencer {
   setTimeOfDay(t: TimeOfDay): void;
   setParade(on: boolean): void;
+  setThreat(level: ThreatLevel): void;
   /** now 이후 lookahead 초 안에 시작하는 스텝의 이벤트를 만든다 */
   advance(now: number, lookahead?: number): Scheduled[];
   snapshot(): SequencerSnapshot;
@@ -33,14 +37,16 @@ export interface Sequencer {
 export function createSequencer(): Sequencer {
   let section: TimeOfDay = 'day';
   let parade = false;
+  let threat: ThreatLevel = 0;
   let pendingSection: TimeOfDay | null = null;
   let pendingParade: boolean | null = null;
+  let pendingThreat: ThreatLevel | null = null;
   let bar = 0;
   let step = 0;
   let nextTime = 0;
   let started = false;
 
-  const stepSec = () => AUDIO.secondsPerMinute / SECTIONS[section].bpm / AUDIO.stepsPerBeat;
+  const stepSec = () => AUDIO.secondsPerMinute / arrangementBpm(section, threat) / AUDIO.stepsPerBeat;
 
   return {
     setTimeOfDay(t) {
@@ -57,6 +63,14 @@ export function createSequencer(): Sequencer {
         pendingParade = null;
       } else {
         pendingParade = on === parade ? null : on;
+      }
+    },
+    setThreat(level) {
+      if (!started) {
+        threat = level;
+        pendingThreat = null;
+      } else {
+        pendingThreat = level === threat ? null : level;
       }
     },
     advance(now, lookahead = AUDIO.lookaheadSec) {
@@ -77,29 +91,37 @@ export function createSequencer(): Sequencer {
           first = false;
           if (pendingSection !== null) {
             section = pendingSection;
-            bar = 0;
+            // 위협 편곡이 도는 중의 시간대 변경은 악보를 처음으로 돌리지 않는다(복귀 때 새 시간대로 시작)
+            if (threat === 0 && pendingThreat === null) bar = 0;
             changed = true;
           }
           if (pendingParade !== null) {
             parade = pendingParade;
             changed = true;
           }
+          if (pendingThreat !== null) {
+            threat = pendingThreat;
+            bar = 0;
+            changed = true;
+          }
           pendingSection = null;
           pendingParade = null;
+          pendingThreat = null;
           if (changed) {
             out.push({
               kind: 'mix',
               time: nextTime,
               section,
               parade,
-              targets: layerTargets(section, parade),
-              reverb: SECTIONS[section].reverb,
+              threat,
+              targets: layerTargets(section, parade, threat),
+              reverb: threat === 0 ? SECTIONS[section].reverb : THREAT[threat].reverb,
             });
           }
         }
         const dur = stepSec();
         const late = step % AUDIO.pairPeriod === 1 ? dur * AUDIO.swing : 0;
-        for (const event of stepEvents(section, parade, bar, step)) {
+        for (const event of stepEvents(section, parade, bar, step, threat)) {
           out.push({ kind: 'music', time: nextTime + late, stepSec: dur, event });
         }
         nextTime += dur;
@@ -112,7 +134,7 @@ export function createSequencer(): Sequencer {
       return out;
     },
     snapshot() {
-      return { section, parade, bar, step, nextTime };
+      return { section, parade, threat, bar, step, nextTime };
     },
   };
 }

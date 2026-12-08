@@ -14,6 +14,7 @@ import { lollipopTree, candyCaneLamp, palmTree, neonPalm, neonSign, planetLamp, 
 import { airplaneSpinner } from './defs/rides3';
 import { slideChute, slideRaft, waterSlideTower } from './defs/rides4';
 import { deer, goat, sheep } from './defs/animals';
+import { zombieVisitorA, zombieVisitorB, zombieCat, zombieBear, zombieBoss, candyShot, gravestone } from './defs/zombies';
 import type { ModelDef } from './voxel';
 
 export const MODELS = {
@@ -128,6 +129,14 @@ export const MODELS = {
   landArchGalaxy: landArchGalaxy(),
   landArchHarbor: landArchHarbor(),
   landArchForest: landArchForest(),
+  // ── zombies (ZOMBIE.md)
+  zombieVisitorA: zombieVisitorA(),
+  zombieVisitorB: zombieVisitorB(),
+  zombieCat: zombieCat(),
+  zombieBear: zombieBear(),
+  zombieBoss: zombieBoss(),
+  candyShot: candyShot(),
+  gravestone: gravestone(),
 } as const satisfies Record<string, ModelDef>;
 
 export type ModelId = keyof typeof MODELS;

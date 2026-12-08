@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
 #app { position: fixed; inset: 0; font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif; color: var(--ui-text); user-select: none;
   font-style: italic; font-weight: 800; }
 .retro, #clock, #banner, #prompt { text-shadow: 2px 2px 0 var(--ui-pink), 4px 4px 0 var(--ui-cyan); }
-#game { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+#game { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
 
 #clock {
   position: absolute; top: 14px; left: 14px; padding: 6px 14px; border-radius: 999px;
@@ -107,7 +107,6 @@ body.touch #app { touch-action: none; }
 body.touch #game { touch-action: none; }
 
 #pad { display: none; }
-body.touch #pad { display: block; }
 
 #stick {
   position: absolute; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
@@ -153,3 +152,91 @@ body.touch #hint { left: 12px; transform: none; bottom: calc(154px + env(safe-ar
 body.touch #banner { font-size: 18px; padding: 8px 16px; white-space: normal; max-width: 86vw; text-align: center; letter-spacing: 1px; }
 body.touch #clock { font-size: 15px; padding: 5px 11px; }
 body.touch #chatInput { font-size: 16px; }
+
+/* ── 한밤의 소동(ZOMBIE.md) HUD ───────────────────────── */
+#zhud {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(360px, 48vw); padding: 6px 12px 7px;
+  border-radius: 16px; background: color-mix(in srgb, var(--ui-shade) 76%, transparent); pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--ui-cyan) 55%, var(--ui-pink));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ui-pink) 35%, transparent), 0 3px 0 var(--ui-shade);
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-style: normal;
+}
+#zhud[hidden] { display: none; }
+#zhearts { font-size: 20px; letter-spacing: 3px; line-height: 1; color: var(--z-heart); text-shadow: 0 2px 0 var(--ui-shade); }
+#zhearts span.off { color: var(--z-heart-empty); }
+#zwave { font-size: 13px; font-weight: 900; text-align: right; }
+#zbar { position: relative; grid-column: 1 / 3; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--ui-text) 22%, transparent); overflow: hidden; }
+#zfill { height: 100%; width: 0; background: var(--z-bar); border-radius: 999px; transition: width 0.25s linear; }
+#zfill.boss { background: var(--z-boss); }
+.zmark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ui-text); opacity: 0.7; }
+#zstats { grid-column: 1 / 3; font-size: 13px; font-weight: 800; letter-spacing: 1px; white-space: nowrap; }
+#zbuffs { grid-column: 1 / 3; font-size: 12px; font-weight: 800; color: var(--ui-cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#zboss { grid-column: 1 / 3; margin-top: 2px; }
+#zboss[hidden] { display: none; }
+#zbossTitle { font-size: 12px; font-weight: 900; color: var(--z-boss); margin-bottom: 3px; }
+#zbossBar { height: 9px; border-radius: 999px; background: color-mix(in srgb, var(--ui-text) 20%, transparent); overflow: hidden; border: 1px solid color-mix(in srgb, var(--z-boss) 70%, transparent); }
+#zbossFill { height: 100%; width: 100%; background: var(--z-boss); transition: width 0.12s linear; }
+#zcombo {
+  position: absolute; top: 118px; left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-pink) 75%, var(--ui-shade)); color: var(--ui-text); font-size: 15px; font-weight: 900; font-style: normal;
+  pointer-events: none; box-shadow: 0 2px 0 var(--ui-shade); letter-spacing: 0.5px;
+}
+#zcombo.fever { background: linear-gradient(90deg, var(--ui-pink), var(--ui-cyan)); color: var(--ui-shade); }
+#zcombo[hidden] { display: none; }
+#zstart {
+  position: absolute; top: 14px; right: 16px; padding: 7px 14px; border-radius: 999px; border: 2px solid var(--ui-cyan);
+  background: color-mix(in srgb, var(--ui-shade) 76%, var(--ui-pink)); color: var(--ui-text); font: inherit; font-size: 13px; font-weight: 900; font-style: normal;
+  cursor: pointer; box-shadow: 0 2px 0 var(--ui-shade); pointer-events: auto; transition: transform 0.1s ease;
+}
+#zstart:hover { transform: translateY(-1px); }
+#zstart:active { transform: translateY(1px); }
+#zstart[hidden] { display: none; }
+#zhint {
+  position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-pink) 38%, var(--ui-shade)); font-size: 14px; font-style: normal; white-space: nowrap; pointer-events: none;
+  max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+}
+#zhint[hidden] { display: none; }
+#zcard {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); min-width: 240px; max-width: 86vw; padding: 16px 26px; border-radius: 22px;
+  background: color-mix(in srgb, var(--ui-shade) 80%, transparent); border: 3px solid var(--ui-cyan); text-align: center; font-style: normal;
+  font-size: 16px; line-height: 1.6; pointer-events: none; box-shadow: 0 4px 0 var(--ui-shade);
+}
+#zcard[hidden] { display: none; }
+#zcard b { font-size: 26px; display: block; margin-bottom: 4px; }
+#zcard small { display: block; margin-top: 8px; opacity: 0.85; }
+#zcard .zstars { font-size: 38px; letter-spacing: 6px; line-height: 1.1; color: var(--z-star-empty); }
+#zcard .zstars .on { color: var(--z-star); text-shadow: 0 0 10px var(--z-star); }
+#zflash {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.08s linear;
+  background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--z-hurt) 70%, transparent) 100%);
+}
+#zfever {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+  box-shadow: inset 0 0 46px color-mix(in srgb, var(--ui-pink) 75%, transparent), inset 0 0 90px color-mix(in srgb, var(--ui-cyan) 45%, transparent);
+}
+#zfever.on { opacity: 1; }
+#zpopups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#zpopups .zpop {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); font-style: normal; font-weight: 900; white-space: nowrap;
+  text-shadow: 0 2px 0 var(--ui-shade), 0 0 8px color-mix(in srgb, var(--ui-pink) 70%, transparent);
+}
+#zpopups .zpop.pts { color: var(--ui-text); font-size: 14px; }
+#zpopups .zpop.crit { color: var(--z-star); font-size: 17px; }
+#zpopups .zpop.item { color: var(--ui-cyan); font-size: 15px; }
+#zpopups .zpop[hidden] { display: none; }
+#zbubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#zbubbles .zb {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); padding: 1px 7px; border-radius: 10px;
+  background: var(--ui-text); color: var(--ui-shade); font-size: 13px; font-style: normal; font-weight: 800; white-space: nowrap;
+}
+#zbubbles .zb[hidden] { display: none; }
+#banner.zombie { top: 112px; font-size: 24px; }
+body.touch #zhud { width: min(280px, 56vw); top: 6px; padding: 4px 10px 5px; }
+body.touch #zhearts { font-size: 17px; }
+body.touch #zstats { font-size: 11px; }
+body.touch #zhint { bottom: calc(176px + env(safe-area-inset-bottom)); left: 12px; transform: none; font-size: 11px; max-width: 210px; white-space: normal; border-radius: 12px; }
+body.touch #zcard { font-size: 14px; padding: 12px 16px; }
+body.touch #banner.zombie { top: 84px; font-size: 18px; }
+
+body.zmode #hint { display: none; }

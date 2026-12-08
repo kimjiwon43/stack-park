@@ -1,5 +1,6 @@
-// 작은 스프라이트: 빛 번짐(가산 혼합용 동심원)과 하트·별·음표 픽셀 도형. 색별로 한 번만 만든다.
-import { BALANCE, MATH } from '../config/balance';
+// 작은 스프라이트: 빛 번짐(가산 혼합용 방사형 그라데이션)·그림자와 하트·별·음표 픽셀 도형. 색별로 한 번만 만든다.
+import { BALANCE } from '../config/balance';
+import { PALETTE } from '../config/palette';
 
 type Glyph = keyof typeof BALANCE.sprites;
 
@@ -12,28 +13,43 @@ function canvas(w: number, h: number): { c: HTMLCanvasElement; ctx: CanvasRender
   return { c, ctx };
 }
 
+/** 단색 원판에 방사형 알파 마스크를 씌운 부드러운 스프라이트. 마스크는 알파만 쓰므로 RGB 보간 번짐(어두운 테두리)이 없다 */
+function softDisc(color: string, radius: number, peak: number, stops: readonly (readonly [number, number])[]): HTMLCanvasElement {
+  const size = radius + radius;
+  const { c, ctx } = canvas(size, size);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, size, size);
+  const gr = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+  for (const [t, a] of stops) gr.addColorStop(t, `rgba(0,0,0,${a * peak})`);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, size, size);
+  return c;
+}
+
 export class Sprites {
   private readonly blooms = new Map<string, HTMLCanvasElement>();
   private readonly glyphs = new Map<string, HTMLCanvasElement>();
+  private shadowSprite: HTMLCanvasElement | null = null;
 
-  /** 동심원 몇 겹을 겹쳐 그린 계단식 번짐(도트 느낌). 반지름 = bloom.radius */
+  /** 부드럽게 퍼지는 빛 번짐(가산 혼합용). 반지름 = bloom.radius. 그릴 때 imageSmoothing 을 켠다 */
   bloom(color: string): HTMLCanvasElement {
     let s = this.blooms.get(color);
     if (!s) {
       const b = BALANCE.render.bloom;
-      const size = b.radius + b.radius;
-      const { c, ctx } = canvas(size, size);
-      ctx.fillStyle = color;
-      ctx.globalAlpha = b.ringAlpha;
-      for (const f of b.rings) {
-        ctx.beginPath();
-        ctx.arc(b.radius, b.radius, b.radius * f, 0, MATH.tau);
-        ctx.fill();
-      }
-      s = c;
+      s = softDisc(color, b.radius, b.peak, b.falloff);
       this.blooms.set(color, s);
     }
     return s;
+  }
+
+  /** 부드러운 그림자 원판(타원은 그릴 때 늘려서) */
+  shadow(): HTMLCanvasElement {
+    if (!this.shadowSprite) {
+      const sh = BALANCE.render.shadow;
+      this.shadowSprite = softDisc(PALETTE.shadowTint, sh.radius, sh.peak, sh.falloff);
+    }
+    return this.shadowSprite;
   }
 
   glyph(kind: Glyph, color: string): HTMLCanvasElement {

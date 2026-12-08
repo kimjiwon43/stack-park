@@ -16,6 +16,14 @@ export interface Intent {
   decline: boolean;
   /** F: 공원 전체 보기(퍼레이드 관람) 토글 */
   overview: boolean;
+  /** Z: 한밤의 소동 시작·모드 켜기/끄기 */
+  zombie: boolean;
+  /** Shift: 한밤의 소동 중 별사탕 대시 */
+  dash?: boolean;
+  /** J: 방방 점프(빈 공간에서는 Space 도 점프) */
+  jump?: boolean;
+  /** X / K / 마우스 클릭: 직접 발사 — 눌러야만 나간다(가까운 좀비가 있으면 그쪽, 없으면 바라보는 방향) */
+  fire?: boolean;
 }
 
 export const noIntent = (): Intent => ({
@@ -28,4 +36,8 @@ export const noIntent = (): Intent => ({
   accept: false,
   decline: false,
   overview: false,
+  zombie: false,
+  dash: false,
+  jump: false,
+  fire: false,
 });

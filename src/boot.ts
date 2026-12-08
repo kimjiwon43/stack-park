@@ -6,6 +6,7 @@ import { Renderer } from './render/renderer';
 import { createClock } from './systems/clock';
 import { createEventBus } from './systems/eventBus';
 import { createChat } from './ui/chat';
+import { bindHold } from './ui/Button';
 import { createHud } from './ui/hud';
 import { createInput } from './ui/input';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
@@ -19,9 +20,9 @@ export function boot(): void {
   const game = createGame();
   const chat = createChat();
   const input = createInput(window, chat.isOpen);
-  // 모바일: 화면 터치 패드(조이스틱 + 동작 버튼)
+  // 모바일: 버튼 없는 화면 터치 조작
   const app = document.getElementById('app') ?? document.body;
-  const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
+  const touch = isTouchDevice() ? createTouch(app) : null;
   document.body.classList.toggle('touch', touch !== null);
   const hud = createHud();
   const clock = createClock();
@@ -31,9 +32,14 @@ export function boot(): void {
   const audio = createAudio();
   linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
+  let mouseFire = false;
+  bindHold(canvas, (held) => {
+    if (held) audio.unlock();
+    mouseFire = held;
+  });
 
   const fit = (): void => {
-    renderer.resize(window.innerWidth, window.innerHeight);
+    renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
     game.view.w = renderer.w;
     game.view.h = renderer.h;
   };
@@ -42,6 +48,7 @@ export function boot(): void {
 
   let paused = document.hidden;
   let last = -1;
+  let lastThreat = game.threat;
   document.addEventListener('visibilitychange', () => {
     paused = document.hidden;
     audio.setPaused(paused);
@@ -53,8 +60,13 @@ export function boot(): void {
     const dtMs = clock.tick(ts - last, !paused);
     last = ts;
     const dtSec = dtMs * BALANCE.time.msToSec;
-    updateGame(game, dtSec, mergeIntent(input.read(), touch ? touch.read() : null));
+    const raw = mergeIntent(input.read(), touch ? touch.read(ts) : null);
+    updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);
+    if (game.threat !== lastThreat) {
+      lastThreat = game.threat;
+      audio.setThreat(lastThreat);
+    }
     for (const e of drainEvents(game)) bus.emit(e);
     audio.update();
     renderer.render(game);

@@ -169,3 +169,62 @@ describe('캐릭터 동작(ANIMS)', () => {
       for (let j = i + 1; j < def.frames.length; j++) expect(same(def.frames[i]!.cells, def.frames[j]!.cells)).toBe(false);
   });
 });
+
+describe('한밤의 소동 좀비 모델(ZOMBIE.md 계약)', () => {
+  const ZOMBIE_DIMS: Record<string, readonly [number, number, number]> = {
+    zombieVisitorA: [10, 8, 16], zombieVisitorB: [10, 8, 16], zombieCat: [12, 10, 22], zombieBear: [14, 12, 24],
+    zombieBoss: [30, 26, 46], candyShot: [4, 4, 4], gravestone: [10, 4, 14],
+  };
+  it.each(Object.entries(ZOMBIE_DIMS))('%s: 크기가 계약(±20%)이고 비어 있지 않다', (id, want) => {
+    const m = MODELS[id as ModelId].frames[0]!;
+    [m.w, m.d, m.h].forEach((v, i) => {
+      const w = want[i]!;
+      expect(v).toBeGreaterThanOrEqual(Math.floor(w * 0.8));
+      expect(v).toBeLessThanOrEqual(Math.ceil(w * 1.2));
+    });
+    expect(m.cells.filter((c) => c !== 0).length).toBeGreaterThan(20);
+  });
+
+  it.each(['zombieVisitorA', 'zombieVisitorB', 'zombieCat', 'zombieBear', 'zombieBoss', 'gravestone'] as const)('%s: 발이 바닥(z=0)에 닿는다', (id) => {
+    const m = MODELS[id].frames[0]!;
+    expect(m.cells.slice(0, m.w * m.d).some((c) => c !== 0)).toBe(true);
+  });
+
+  it('candyShot 은 발광(*Glow) 색만 쓴다 — 밤에도 보인다', () => {
+    const m = MODELS.candyShot.frames[0]!;
+    for (const c of m.colors) expect(c.endsWith('Glow')).toBe(true);
+  });
+
+  it('보스 눈은 toxicGlow(발광) 이다', () => {
+    expect(MODELS.zombieBoss.frames[0]!.colors).toContain('toxicGlow');
+  });
+
+  it('좀비 4종은 연초록(sickGreen 계열) 색을 쓴다 — 방문객과 색으로 구분', () => {
+    for (const id of ['zombieVisitorA', 'zombieVisitorB', 'zombieCat', 'zombieBear'] as const) {
+      const cs = MODELS[id].frames[0]!.colors;
+      expect(cs.some((c) => c === 'sickGreen' || c === 'sickGreenDark')).toBe(true);
+    }
+  });
+
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+  it('좀비 ANIMS: 4종은 idle(2f)·walk(4f), 보스는 idle(2f)·walk(4f)·cheer(3f)', () => {
+    for (const id of ['zombieVisitorA', 'zombieVisitorB', 'zombieCat', 'zombieBear', 'zombieBoss'] as const) {
+      expect(ANIMS[id]?.idle?.frames.length).toBe(2);
+      expect(ANIMS[id]?.walk?.frames.length).toBe(4);
+    }
+    expect(ANIMS.zombieBoss?.cheer?.frames.length).toBe(3);
+  });
+
+  it.each(['zombieVisitorA', 'zombieVisitorB', 'zombieCat', 'zombieBear', 'zombieBoss'] as const)('%s: idle·walk 프레임끼리 서로 다르고 크기가 MODELS 와 같다', (id) => {
+    const base = MODELS[id].frames[0]!;
+    for (const s of ['idle', 'walk', 'cheer'] as const) {
+      const def = ANIMS[id]?.[s];
+      if (!def) continue;
+      for (let i = 0; i < def.frames.length; i++) {
+        const m = def.frames[i]!;
+        expect([m.w, m.d, m.h]).toEqual([base.w, base.d, base.h]);
+        for (let j = i + 1; j < def.frames.length; j++) expect(same(m.cells, def.frames[j]!.cells)).toBe(false);
+      }
+    }
+  });
+});

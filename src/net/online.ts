@@ -4,7 +4,7 @@ import { BALANCE } from '../config/balance';
 import { MODELS, type ModelId } from '../models';
 import { syncRemotes, type NetPlayer, type RemoteAnim } from '../systems/online';
 import type { Chat } from '../ui/chat';
-import { startRideById, type Game, type GameEvent } from '../world/game';
+import { replyFromNearbyNpc, startRideById, type Game, type GameEvent } from '../world/game';
 
 export interface Net {
   /** 매 프레임 호출: 상태 전송·재접속 관리 */
@@ -187,6 +187,7 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   });
   chat.onSend((text) => {
     say(game, text);
+    replyFromNearbyNpc(game, text);
     sendRaw({ t: 'chat', text });
   });
 

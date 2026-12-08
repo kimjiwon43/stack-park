@@ -15,6 +15,7 @@ import { BALANCE, FOOD_SPOTS, LAYOUT,
   type RideDef,
   type RideKind,
   type RideMotion,
+  type ThreatLevel,
   type WheelRide,
 } from '../config/balance';
 import { PALETTE } from '../config/palette';
@@ -34,7 +35,11 @@ import { createRng, type Rng } from '../systems/rng';
 import { board, eatingMode, gatedMove, queueMode, requestAlight, tickMode, walking, type PlayerMode } from '../systems/ride';
 import { nearestS, sampleTrack, type TrackSample } from '../systems/track';
 import { createVisitors, tickVisitors, type Visitor, type WatchTarget } from '../systems/visitors';
+import { createZombieGame } from '../systems/zombie';
+import { paradeEnded } from '../systems/zombieMode';
+import type { ZombieGame, ZombieEvent } from '../systems/zombieState';
 import { PARK } from './layout';
+import { ULT_VEHICLE, ULT_VEHICLE_DEFAULT, blockSkip, lampSpots, updateZombieWorld, zombieInteract, zombieWalkers } from './zombieWorld';
 
 export type StandKind = 'balloon' | 'cottonCandy' | 'iceCream';
 /** 손에 든 것: 풍선·솜사탕 또는 푸드트럭 음식 모델 */
@@ -58,7 +63,9 @@ export type GameEvent =
   | { readonly type: 'netInvite'; readonly to: string; readonly rideId: string; readonly rideName: string }
   | { readonly type: 'netAccept'; readonly to: string; readonly rideId: string }
   | { readonly type: 'netDecline'; readonly to: string }
-  | { readonly type: 'notice'; readonly text: string };
+  | { readonly type: 'notice'; readonly text: string }
+  /** 한밤의 소동(ZOMBIE.md) — 이벤트만 내보낸다. 오디오는 audioLink 가 연결 */
+  | ZombieEvent;
 
 export interface PlayerState {
   x: number;
@@ -67,6 +74,8 @@ export interface PlayerState {
   /** 바닥에서의 높이(층) */
   lift: number;
   vz: number;
+  /** 남은 연속 점프 횟수(방방 뛰기) */
+  jumpsLeft: number;
   bob: number;
   moving: boolean;
   squashT: number;
@@ -181,6 +190,13 @@ export interface Meal {
   readonly lift: number;
 }
 
+/** NPC 동행 친구(같이 놀이기구 타자고 물어봐서 데리고 다니는 방문객) */
+export interface BuddyState {
+  visitorId: number;
+  say: string;
+  sayT: number;
+}
+
 export interface Game {
   timeSec: number;
   cycle: DayCycle;
@@ -232,10 +248,18 @@ export interface Game {
   inviteOut: InviteOut | null;
   /** 내 머리 위 말풍선(채팅·안내) */
   say: { text: string; t: number } | null;
+  /** NPC 방문객이 내 대화에 대답하는 말풍선 */
+  npcSay: { visitorId: number; text: string; t: number } | null;
+  /** NPC 동행 친구(없으면 null) */
+  buddy: BuddyState | null;
   /** 들고 있는 동물 먹이 수 */
   feed: number;
   /** 화면(안쪽 캔버스) 크기. 불꽃이 화면 공간이라 렌더가 알려 준다 */
   view: { w: number; h: number };
+  /** 한밤의 소동 상태(모드·하트·좀비·가로등·필살기·방문객) */
+  zombie: ZombieGame;
+  /** audio 가 읽는 위협 단계: 0 평화 · 1 한밤의 소동 · 2 보스 */
+  threat: ThreatLevel;
 }
 
 const RIDE_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(Object.keys(RIDE_MOTION) as RideKind[]);
@@ -283,7 +307,7 @@ export function createGame(): Game {
     cycle: createDayCycle(),
     light: createLight('day'),
     camera: { ...createCamera(BALANCE.camera.introX, BALANCE.camera.introY), zoom: BALANCE.camera.introZoom },
-    player: { x: sp.x, y: sp.y, yaw: sp.yaw, lift: 0, vz: 0, bob: 0, moving: false, squashT: 0, held: [], spin: 0, fromX: sp.x, fromY: sp.y, seatRel: 0 },
+    player: { x: sp.x, y: sp.y, yaw: sp.yaw, lift: 0, vz: 0, jumpsLeft: BALANCE.player.maxJumps, bob: 0, moving: false, squashT: 0, held: [], spin: 0, fromX: sp.x, fromY: sp.y, seatRel: 0 },
     mode: walking(),
     rides,
     vehicles: [],
@@ -310,12 +334,22 @@ export function createGame(): Game {
     invite: null,
     inviteOut: null,
     say: null,
+    npcSay: null,
+    buddy: null,
     feed: 0,
     meal: null,
     eatenToday: [],
     menuIndex: {},
     eatPopT: 0,
     view: { w: BALANCE.view.targetW, h: BALANCE.view.targetH },
+    zombie: createZombieGame({
+      rng,
+      rides: rides.map((r) => ({ id: r.id, kind: r.kind, x: r.x, y: r.y })),
+      lamps: lampSpots(),
+      visitorCount: LAYOUT.visitors.length,
+      revive: sp,
+    }),
+    threat: 0,
   };
   // 범퍼카 NPC 차량을 처음 위치에 세워 둔다(타기 전에는 경기장을 빙글빙글 돈다)
   const drive = rides.find((r) => r.kind === 'bumperCars');
@@ -651,32 +685,203 @@ export function startRideById(g: Game, ride: RideState): void {
   boardRide(g, ride);
 }
 
-/** C: 앞의 놀이기구를 가장 가까운 온라인 친구에게 같이 타자고 요청(혼자면 안내만) */
+const NPC_CHAT = {
+  zombie: [
+    '으악 좀비다! 살려주세요! 😱',
+    '놀이기구 위가 안전하대요! 🎢',
+    'X 키나 클릭으로 별사탕을 쏴 주세요! ✨',
+    '가로등 불빛 아래로 피해야 해요! 💡',
+    '조금만 버티면 새벽이 올 거예요! 🌙',
+  ],
+  riding: [
+    '와아~ 바람이 너무 시원해요! 🎢',
+    '여기서 보니까 공원이 진짜 예쁘네요! ✨',
+    '심장이 두근두근! 한 번 더 탈까요? 💛',
+    '소리 질러~! 꺄악! 🎉',
+  ],
+  night: [
+    '저녁 조명 진짜 시티팝 감성이에요! 🌆',
+    '불꽃놀이 언제 터질까요? 🎆',
+    '노을·야경 색감이 너무 예뻐요! 💖',
+    '밤 공원 산책 최고예요! 🌙',
+  ],
+  greet: [
+    '안녕하세요! 오늘 공원 재밌어요? 😊',
+    '반가워요! 같이 놀아요! 👋',
+    '하이~! 좋은 하루예요! ✨',
+  ],
+  food: [
+    '푸드트럭 츄러스 진짜 맛있대요! 🥨',
+    '솜사탕 먹으면서 걸으면 최고예요! 🍬',
+    '저도 지금 배고픈데 같이 사 먹을까요? 🍔',
+  ],
+  ride: [
+    '좋아요! C 키 눌러서 같이 타요! 🎢',
+    '관람차에서 보는 야경이 끝내줘요! 🎡',
+    '회전목마 타러 가요! 🎠',
+  ],
+  praise: [
+    '헤헤 고마워요! 기분 좋아졌어요 💕',
+    '여기 픽셀 풍경 진짜 귀엽죠! ✨',
+    '오늘 정말 최고의 하루예요! 💛',
+  ],
+  day: [
+    '오늘 날씨 진짜 좋네요! ☀️',
+    '어느 놀이기구부터 탈지 고민돼요~ 🤔',
+    '분수대 앞에서 사진 찍고 싶어요! 📸',
+    '동물 목장 친구들 보러 가셨어요? 🐑',
+    '저녁 되면 퍼레이드도 한대요! 🎪',
+  ],
+} as const;
+
+/** 플레이어가 채팅(Enter)으로 말을 걸면 가까운 NPC 캐릭터가 상황에 맞춰 랜덤 대답한다 */
+export function replyFromNearbyNpc(g: Game, userText: string): void {
+  const npc = g.buddy ? g.visitors[g.buddy.visitorId] : nearestVisitor(g, BALANCE.visitors.rideInviteReach);
+  if (!npc) return;
+  const t = userText.trim();
+  const has = (words: readonly string[]): boolean => words.some((w) => t.includes(w));
+  const pool =
+    g.zombie.flow.mode !== 'off'
+      ? NPC_CHAT.zombie
+      : g.mode.kind === 'riding'
+        ? NPC_CHAT.riding
+        : has(['안녕', '하이', '헬로', '반가', '야', '저기'])
+          ? NPC_CHAT.greet
+          : has(['배고', '먹', '음식', '간식', '솜사탕', '버거', '아이스', '츄러스'])
+            ? NPC_CHAT.food
+            : has(['타자', '탈래', '놀이기구', '관람차', '코스터', '회전목마', '같이'])
+              ? NPC_CHAT.ride
+              : has(['예뻐', '귀여', '좋아', '재밌', '최고', '사랑', '고마'])
+                ? NPC_CHAT.praise
+                : g.cycle.phase !== 'day'
+                  ? NPC_CHAT.night
+                  : NPC_CHAT.day;
+  const reply = g.rng.pick(pool);
+  g.npcSay = { visitorId: npc.id, text: reply, t: BALANCE.visitors.saySec };
+  emitPop(g, 'sparkle', PALETTE.fxStar, npc.x, npc.y, 0);
+}
+
+/** 플레이어 근처에서 가장 가까운 NPC 방문객 찾기 */
+export function nearestVisitor(g: Game, maxDist: number): Visitor | null {
+  let best: Visitor | null = null;
+  let bd = maxDist;
+  for (const v of g.visitors) {
+    if (g.buddy && g.buddy.visitorId === v.id) continue;
+    const d = Math.hypot(v.x - g.player.x, v.y - g.player.y);
+    if (d <= bd) {
+      bd = d;
+      best = v;
+    }
+  }
+  return best;
+}
+
+const BUDDY_REPLIES = ['좋아요! 같이 타요! 🎢', '신난다! 따라갈게요! 💛', '어디로 갈까요? ✨'] as const;
+
+/** C: 놀이기구 앞(또는 NPC 근처)에서 같이 타기 물어보기 */
 function requestTogether(g: Game): void {
   if (g.mode.kind !== 'walking') return;
   const it = g.nearest;
   const ride = it ? rideById(g, it.id) : null;
-  if (!it || !ride) {
-    g.events.push({ type: 'notice', text: '놀이기구 앞에서 C 를 누르면 같이 타자고 할 수 있어요' });
-    return;
-  }
-  if (g.remotes.length === 0) {
-    g.events.push({ type: 'notice', text: '지금 같이 탈 사람이 없어요 · 혼자 타기는 Space' });
-    return;
-  }
-  let best = g.remotes[0] as RemotePlayer;
-  let bd = Infinity;
-  for (const r of g.remotes) {
-    const d = Math.hypot(r.x - g.player.x, r.y - g.player.y);
-    if (d < bd) {
-      bd = d;
-      best = r;
+  // 온라인 친구가 있고 놀이기구 앞이면 기존 온라인 초대
+  if (it && ride && g.remotes.length > 0) {
+    let best = g.remotes[0] as RemotePlayer;
+    let bd = Infinity;
+    for (const r of g.remotes) {
+      const d = Math.hypot(r.x - g.player.x, r.y - g.player.y);
+      if (d < bd) {
+        bd = d;
+        best = r;
+      }
     }
+    const rideName = RIDE_LABEL[ride.kind];
+    g.inviteOut = { toId: best.id, toName: best.name, rideId: ride.id, rideName, t: BALANCE.net.inviteSec };
+    g.events.push({ type: 'netInvite', to: best.id, rideId: ride.id, rideName });
+    g.events.push({ type: 'notice', text: `${best.name}님에게 「${rideName} 같이 타기」를 보냈어요` });
+    return;
   }
-  const rideName = RIDE_LABEL[ride.kind];
-  g.inviteOut = { toId: best.id, toName: best.name, rideId: ride.id, rideName, t: BALANCE.net.inviteSec };
-  g.events.push({ type: 'netInvite', to: best.id, rideId: ride.id, rideName });
-  g.events.push({ type: 'notice', text: `${best.name}님에게 「${rideName} 같이 타기」를 보냈어요` });
+  if (g.zombie.flow.mode !== 'off') {
+    g.events.push({ type: 'notice', text: '한밤의 소동 중에는 위기 방문객에게 다가가면 자동으로 따라와요!' });
+    return;
+  }
+  const V = BALANCE.visitors;
+  // 1) 놀이기구 앞: 동행 친구가 있으면 바로 같이 탑승, 없으면 주변 NPC 초대 후 같이 탑승
+  if (it && ride) {
+    if (!g.buddy) {
+      const npc = nearestVisitor(g, V.rideInviteReach);
+      if (!npc) {
+        g.events.push({ type: 'notice', text: '근처에 같이 탈 방문객이 없어요 · 방문객에게 다가가 C 를 눌러 보세요' });
+        return;
+      }
+      g.buddy = { visitorId: npc.id, say: '저랑 같이 타요! 🎢', sayT: V.saySec };
+    } else {
+      g.buddy.say = '신난다! 같이 타요! 🎢';
+      g.buddy.sayT = V.saySec;
+    }
+    g.say = { text: `${RIDE_LABEL[ride.kind]} 같이 타요!`, t: V.saySec };
+    emitPop(g, 'heart', PALETTE.fxHeart, g.player.x, g.player.y, g.player.lift);
+    boardRide(g, ride);
+    return;
+  }
+  // 2) 빈 공간·길 위: 근처 NPC 에게 같이 타자고 물어보기 (이미 동행 중이면 인사하고 헤어지기)
+  if (g.buddy) {
+    g.events.push({ type: 'notice', text: '동행 친구와 인사하고 헤어졌어요 👋' });
+    g.say = { text: '다음에 또 같이 타요! 👋', t: V.saySec };
+    g.buddy = null;
+    return;
+  }
+  const npc = nearestVisitor(g, V.askReach);
+  if (!npc) {
+    g.events.push({ type: 'notice', text: '방문객이나 놀이기구 가까이에서 C 를 눌러 같이 타자고 물어보세요!' });
+    return;
+  }
+  const reply = g.rng.pick(BUDDY_REPLIES);
+  g.buddy = { visitorId: npc.id, say: reply, sayT: V.saySec };
+  g.say = { text: '같이 놀이기구 탈래요? 🙋', t: V.saySec };
+  emitPop(g, 'heart', PALETTE.fxHeart, npc.x, npc.y, 0);
+  g.events.push({ type: 'notice', text: '방문객이 같이 타겠다고 했어요! 놀이기구 앞에서 Space 또는 C' });
+}
+
+/** NPC 동행 친구 이동·탑승 동기화 */
+function updateBuddy(g: Game, dt: number): void {
+  const b = g.buddy;
+  if (!b) return;
+  if (g.zombie.flow.mode !== 'off') {
+    g.buddy = null;
+    return;
+  }
+  b.sayT = Math.max(0, b.sayT - dt);
+  if (b.sayT <= 0) b.say = '';
+  const v = g.visitors[b.visitorId];
+  if (!v) {
+    g.buddy = null;
+    return;
+  }
+  const p = g.player;
+  const V = BALANCE.visitors;
+  if (g.mode.kind === 'riding') {
+    v.x = p.x + Math.cos(p.yaw) * V.seatOffset;
+    v.y = p.y + Math.sin(p.yaw) * V.seatOffset;
+    v.yaw = p.yaw;
+    v.moving = false;
+    v.state = 'watch';
+    return;
+  }
+  const dx = p.x - v.x;
+  const dy = p.y - v.y;
+  const d = Math.hypot(dx, dy);
+  if (d > V.followGap) {
+    const step = Math.min(d - V.followGap, V.followSpeed * dt);
+    v.x += (dx / d) * step;
+    v.y += (dy / d) * step;
+    v.yaw = approachAngle(v.yaw, facingYaw(dx, dy), V.turnRate, dt);
+    v.bob += step * V.bobPerUnit;
+    v.moving = true;
+    v.state = 'walk';
+  } else {
+    v.moving = false;
+    v.state = 'pause';
+  }
 }
 
 /** Y: 받은 요청을 수락하면 둘 다 그 놀이기구에 탄다 */
@@ -704,6 +909,10 @@ function tickInvite(g: Game, dt: number): void {
   if (g.say) {
     g.say.t -= dt;
     if (g.say.t <= 0) g.say = null;
+  }
+  if (g.npcSay) {
+    g.npcSay.t -= dt;
+    if (g.npcSay.t <= 0) g.npcSay = null;
   }
   if (g.invite) {
     g.invite.t -= dt;
@@ -783,6 +992,17 @@ function finishMeal(g: Game): void {
   g.events.push({ type: 'eat', food: m.item.name, x: p.x, y: p.y });
 }
 
+/** 방방 뛰기(빈 공간에서 Space 또는 J 키): 최대 2단 연속 점프 + 착지 스쿼시 */
+function bouncePlayer(g: Game): void {
+  if (g.mode.kind !== 'walking' || g.zombie.ult.active || g.zombie.fighter.faintT > 0) return;
+  const p = g.player;
+  if (p.jumpsLeft <= 0) return;
+  const first = p.jumpsLeft >= BALANCE.player.maxJumps;
+  p.jumpsLeft -= 1;
+  hop(p, first ? BALANCE.player.bounceVelocity : BALANCE.player.airBounceVelocity);
+  emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
+}
+
 function handleInteract(g: Game): void {
   if (g.mode.kind === 'eating') return;
   if (g.mode.kind === 'queuing') {
@@ -796,7 +1016,10 @@ function handleInteract(g: Game): void {
     return;
   }
   const it = g.nearest;
-  if (!it) return;
+  if (!it) {
+    bouncePlayer(g);
+    return;
+  }
   if (it.kind === 'feed') {
     handleFeedStand(g);
     return;
@@ -873,28 +1096,33 @@ function updateQueue(g: Game, dt: number): void {
   if (near && ridersOf(g, ride.id) < rideSeats(ride.kind)) boardRide(g, ride);
 }
 
-function updateWalking(g: Game, dt: number, intent: Intent): void {
+function updateWalking(g: Game, dt: number, intent: Intent, mul = 1): void {
   const p = g.player;
   const mv = gatedMove(g.mode, intent.moveX, intent.moveY);
   const len = Math.hypot(mv.x, mv.y);
-  p.moving = len > 0;
+  p.moving = len > 0 && mul > 0;
   if (p.moving) {
     const w = screenToWorld(mv.x / Math.max(1, len), mv.y / Math.max(1, len), g.camera.yaw);
-    p.x += w.x * BALANCE.player.speed * dt;
-    p.y += w.y * BALANCE.player.speed * dt;
+    const speed = BALANCE.player.speed * mul;
+    p.x += w.x * speed * dt;
+    p.y += w.y * speed * dt;
     p.yaw = approachAngle(p.yaw, facingYaw(w.x, w.y), BALANCE.player.turnRate, dt);
-    p.bob += BALANCE.player.speed * dt * BALANCE.player.bobPerUnit;
+    p.bob += speed * dt * BALANCE.player.bobPerUnit;
     resolveCircles(p, BALANCE.player.radius, PARK.colliders);
     clampBounds(p, BALANCE.player.radius, LAYOUT.bounds);
   }
-  // 점프(상호작용 반응) — 걷는 중에도 겹쳐 적용
+  // 점프(방방 뛰기·상호작용 반응) — 걷는 중에도 겹쳐 적용
   if (p.lift > 0 || p.vz > 0) {
     p.vz -= BALANCE.player.jumpGravity * dt;
     p.lift += p.vz * dt;
     if (p.lift <= 0) {
       p.lift = 0;
       p.vz = 0;
+      p.jumpsLeft = BALANCE.player.maxJumps;
+      p.squashT = Math.max(p.squashT, BALANCE.player.squashSec * MATH.half);
     }
+  } else {
+    p.jumpsLeft = BALANCE.player.maxJumps;
   }
 }
 
@@ -1066,7 +1294,8 @@ function updateVehicles(g: Game): void {
         });
       }
     } else if (cfg.motion === 'drop') {
-      out.push({ model: 'dropTowerSeats', x: r.x, y: r.y, yaw: r.yaw, lift: dropLift(cfg, ridingT), frame: -1 });
+      const ultOn = g.zombie.ult.active && g.zombie.ult.rideId === r.id;
+      out.push({ model: 'dropTowerSeats', x: r.x, y: r.y, yaw: r.yaw, lift: ultOn ? g.zombie.ult.lift : dropLift(cfg, ridingT), frame: -1 });
     } else if (cfg.motion === 'pendulum') {
       const th = pendulumAngle(cfg, ridingT);
       const frame = clamp(Math.round(((th / cfg.maxAngle) * MATH.half + MATH.half) * cfg.poseFrames), 0, cfg.poseFrames);
@@ -1086,6 +1315,11 @@ function updateVehicles(g: Game): void {
         out.push({ model: 'bumperCarYellow', x: g.player.x, y: g.player.y, yaw: g.player.yaw, lift: 0, frame: -1 });
       }
     }
+  }
+  // 필살 들이받기: 플레이어가 탈것을 타고 달린다
+  const ult = g.zombie.ult;
+  if (ult.active && ult.effect === 'ram') {
+    out.push({ model: ULT_VEHICLE[ult.kind] ?? ULT_VEHICLE_DEFAULT, x: g.player.x, y: g.player.y, yaw: g.player.yaw, lift: 0, frame: -1 });
   }
   // 테이블 위에 놓인 접시·음식
   const m = g.meal;
@@ -1121,6 +1355,8 @@ function updateParade(g: Game, dt: number): void {
     g.events.push({ type: 'paradeEnd' });
     queueFinale(g.fireworks, BALANCE.parade.endShells);
     queueFinale(g.fireworks);
+    // 불꽃 피날레가 끝나면 한밤의 소동이 열린다(저녁마다 자동 1회)
+    paradeEnded(g.zombie.flow);
   }
   g.paradeMembers = paradeMembers(g.parade);
 
@@ -1167,7 +1403,8 @@ function updateFireflies(g: Game, dt: number): void {
   const a = g.rng.next() * MATH.tau;
   const d = g.rng.next() * BALANCE.particles.fireflyRadius;
   const z = BALANCE.particles.fireflyLift + g.rng.next() * BALANCE.particles.fireflyLiftSpread;
-  spawn(g.particles, g.rng, 'firefly', PALETTE.fireflies[Math.floor(g.rng.next() * PALETTE.fireflies.length)] ?? PALETTE.firefly, g.camera.x + Math.cos(a) * d, g.camera.y + Math.sin(a) * d, z, 0, 0, 0);
+  const flyColors = g.zombie.flow.mode === 'off' ? PALETTE.fireflies : PALETTE.zombie.fireflies;
+  spawn(g.particles, g.rng, 'firefly', flyColors[Math.floor(g.rng.next() * flyColors.length)] ?? PALETTE.firefly, g.camera.x + Math.cos(a) * d, g.camera.y + Math.sin(a) * d, z, 0, 0, 0);
 }
 
 /** 관람차 칸의 가장 낮은 높이와 오르내림 폭(불꽃 세기 계산) */
@@ -1183,11 +1420,13 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   g.timeSec += dt;
 
   // 시간
-  const changed = intent.skipTime ? skipPhase(g.cycle) : tickDayCycle(g.cycle, dt);
+  const skip = intent.skipTime && !blockSkip(g);
+  const changed = skip ? skipPhase(g.cycle) : tickDayCycle(g.cycle, dt);
   if (changed) g.events.push({ type: 'phase', phase: changed });
   // 관람차에 타는 동안은 조명만 저녁(밤하늘)으로 덮어쓴다. 하루 사이클은 계속 흐른다.
   const onFerris = g.mode.kind === 'riding' && g.mode.ride === 'ferris' && g.mode.phase !== 'alighting';
-  stepLight(g.light, targetLight(onFerris ? 'night' : g.cycle.phase), dt);
+  // 새벽 연출: 하늘이 핑크→주황(노을 팔레트)으로 밝아진다
+  stepLight(g.light, targetLight(onFerris ? 'night' : g.zombie.flow.mode === 'dawn' ? 'dusk' : g.cycle.phase), dt);
 
   // 상호작용
   g.nearest = g.mode.kind === 'walking' ? nearestInteractable(g.player.x, g.player.y, PARK.interactables) : null;
@@ -1195,10 +1434,20 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   if (intent.accept) acceptInvite(g);
   if (intent.decline) declineInvite(g);
   tickInvite(g, dt);
-  if (intent.interact) handleInteract(g);
+  if (intent.interact && !zombieInteract(g)) handleInteract(g);
+  if (intent.jump) bouncePlayer(g);
+
+  // 한밤의 소동(좀비·가로등·필살기) — 플레이어 이동 전에 돌려 넉백·부활 위치를 반영한다
+  const zt = updateZombieWorld(g, dt, intent);
 
   // 플레이어
-  if (g.mode.kind === 'walking') updateWalking(g, dt, intent);
+  if (g.mode.kind === 'walking') updateWalking(g, dt, intent, zt.moveMul);
+  if (g.zombie.ult.active) {
+    // 필살 탑승 중: 떠 있고(기구에 따라) 빙글 돈다
+    g.player.lift = g.zombie.ult.lift;
+    g.player.vz = 0;
+    g.player.yaw += zt.spin * dt;
+  }
   if (g.mode.kind === 'queuing') updateQueue(g, dt);
   const wasEating = g.mode.kind === 'eating';
   const t = tickMode(g.mode, dt);
@@ -1222,6 +1471,11 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
       p.lift = 0;
       hop(p, BALANCE.player.stepHopVelocity);
       emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, 0);
+      if (g.buddy) {
+        g.buddy.say = '재미있었어요! 또 타요! 💕';
+        g.buddy.sayT = BALANCE.visitors.saySec;
+        emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, 0);
+      }
       g.events.push({ type: 'landed', ride: g.lastRide, x: p.x, y: p.y });
     }
   }
@@ -1246,7 +1500,9 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
     }
     return best;
   };
-  tickVisitors(g.visitors, dt, PARK.loop, LAYOUT.loopCenter, watch, g.rng);
+  updateBuddy(g, dt);
+  const walkers = g.buddy ? zombieWalkers(g).filter((v) => v.id !== g.buddy?.visitorId) : zombieWalkers(g);
+  tickVisitors(walkers, dt, PARK.loop, LAYOUT.loopCenter, watch, g.rng);
   updateFireflies(g, dt);
   // 불꽃: 관람차 탑승 중(꼭대기에 가까울수록 많이), 퍼레이드 끝 피날레
   let fwRate = 0;
@@ -1309,6 +1565,8 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
       if (g.mode.phase === 'riding') spin = cfg.cameraSpin;
     }
   }
+  // 필살 탑승(폭격·충격파): 줌아웃해서 넓게 보여 준다
+  if (g.zombie.ult.active) zoom *= BALANCE.zombie.ult.effects[g.zombie.ult.effect].zoom;
   if (g.overview) {
     // 퍼레이드가 돌고 있으면 선두를, 아니면 공원 한가운데를 내려다본다
     const lead = g.paradeMembers[0];

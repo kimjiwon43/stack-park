@@ -290,6 +290,11 @@ export function buildPark(): Park {
     outer(f.x1 + sc.outerDist, y);
   }
 
+  // 묘비: 한밤의 소동 때 좀비가 깨어나는 가장자리 수풀 쪽 스폰 지점(평소에는 귀여운 장식)
+  BALANCE.zombie.spawn.graves.forEach((g, i) => {
+    add({ id: `grave${i}`, model: 'gravestone', x: g[0], y: g[1], yaw: facingYaw(LAYOUT.loopCenter[0] - g[0], LAYOUT.loopCenter[1] - g[1]), r: 0 });
+  });
+
   // 퍼레이드가 지나갈 길에 서 있는 장식 소품(벤치·화분·등)은 걷어낸다.
   // 놀이기구·상호작용되는 설비는 옮기지 않는다(길이 그쪽을 피해 간다).
   const rideIds = new Set<ModelId>(RIDES.map((r) => r.model));

@@ -13,7 +13,7 @@ export function linkAudio(audio: Audio, bus: EventBus<GameEvent>, game: Game, ta
     if (e.repeat) return;
     if (e.code === 'KeyM') audio.toggleMute();
     if (e.code === 'KeyQ' || e.code === 'KeyE') audio.sfx('cameraTurn');
-    if (e.code === 'Space') audio.sfx('interact');
+    if (e.code === 'Space' || e.code === 'KeyJ') audio.sfx('interact');
   });
   bus.on('phase', (e) => {
     audio.sfx('timeChange');
@@ -41,5 +41,19 @@ export function linkAudio(audio: Audio, bus: EventBus<GameEvent>, game: Game, ta
     else if (e.type === 'eat') audio.sfx('iceCream');
     else if (e.type === 'pet') audio.sfx('cottonCandy');
     else if (e.type === 'bump') audio.sfx('interact');
+    else if (e.type === 'zombieStart' || e.type === 'waveStart') {
+      audio.sfx('waveStart');
+      audio.sfx('zombieGroan'); // 졸린 "으어~" 가 경고와 함께(엔진이 동시 2개·간격으로 소음을 막는다)
+    } else if (e.type === 'twist') audio.sfx('waveStart');
+    else if (e.type === 'zombieHit') audio.sfx('zombieHit');
+    else if (e.type === 'purify' || e.type === 'crit') audio.sfx('purify');
+    else if (e.type === 'playerHurt') audio.sfx('playerHurt');
+    else if (e.type === 'faint') audio.sfx('faint');
+    else if (e.type === 'revive' || e.type === 'ultimate' || e.type === 'fever' || e.type === 'relight' || e.type === 'rideSave') audio.sfx('powerUp');
+    else if (e.type === 'rescue') audio.sfx('cottonCandy');
+    else if (e.type === 'dash') audio.sfx('cameraTurn');
+    else if (e.type === 'pickup') audio.sfx(e.kind === 'heal' ? 'iceCream' : e.kind === 'speed' ? 'balloon' : 'cottonCandy');
+    else if (e.type === 'bossSpawn' || e.type === 'bossStomp') audio.sfx('bossRoar');
+    else if (e.type === 'dawn') audio.sfx('dawn');
   });
 }

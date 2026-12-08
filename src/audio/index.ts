@@ -3,9 +3,9 @@
 import { createEngine, type Engine } from './engine';
 import { createSequencer } from './sequencer';
 import { loadMuted, saveMuted } from './storage';
-import type { SfxKey, TimeOfDay } from '../config/audio';
+import type { SfxKey, ThreatLevel, TimeOfDay } from '../config/audio';
 
-export type { SfxKey, TimeOfDay };
+export type { SfxKey, ThreatLevel, TimeOfDay };
 
 export interface Audio {
   /** 첫 키 입력 때 호출(AudioContext 생성·resume, G-09) */
@@ -16,6 +16,11 @@ export interface Audio {
   setTimeOfDay(t: TimeOfDay): void;
   /** 퍼레이드 중 더 신나는 편곡(브라스 훅·탬버린·4온더플로어). 마디 경계에서 적용 */
   setParade(on: boolean): void;
+  /**
+   * 위협 편곡. 0=평화(현재 시간대 편곡), 1=한밤의 소동, 2=보스. 마디 경계에서 바뀌고 믹스가 크로스페이드된다.
+   * 0 이 아니면 시간대·퍼레이드 편곡보다 우선하고, 0 으로 돌리면 현재 시간대(퍼레이드 포함)로 복귀한다.
+   */
+  setThreat(level: ThreatLevel): void;
   sfx(key: SfxKey): void;
   /** 탭 숨김 시 true, 복귀 시 false */
   setPaused(p: boolean): void;
@@ -40,6 +45,7 @@ export function createAudio(): Audio {
     },
     setTimeOfDay: (t) => sequencer.setTimeOfDay(t),
     setParade: (on) => sequencer.setParade(on),
+    setThreat: (level) => sequencer.setThreat(level),
     sfx(key) {
       engine?.sfx(key);
     },

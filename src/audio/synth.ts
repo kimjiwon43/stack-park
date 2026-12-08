@@ -143,6 +143,39 @@ export function lead(rig: Rig, dest: AudioNode, t: number, midi: number, gateSec
   lp.connect(node).connect(dest);
 }
 
+/** 으스스 리드: 삼각+톱니 디튠, 느리고 큰 비브라토. 시티팝의 매끈함은 남기고 살짝 어긋난 느낌 */
+export function eerieLead(rig: Rig, dest: AudioNode, t: number, midi: number, gateSec: number, detuneCents: number): void {
+  const v = VOICES.eerieLead;
+  const hz = midiToHz(midi);
+  const { node, end } = envelope(rig.ctx, t, { attack: v.attack, gate: gateSec, release: v.release, peak: v.gain, sustain: v.sustain });
+  const lp = filter(rig.ctx, 'lowpass', v.lp, v.q);
+  const a = osc(rig.ctx, 'triangle', hz, t, end, -detuneCents);
+  const b = osc(rig.ctx, 'sawtooth', hz, t, end, detuneCents);
+  const bGain = rig.ctx.createGain();
+  bGain.gain.value = v.sawMix;
+  a.connect(lp);
+  b.connect(bGain).connect(lp);
+  const lfo = osc(rig.ctx, 'sine', v.vibratoHz, t, end);
+  const lfoGain = rig.ctx.createGain();
+  lfoGain.gain.value = v.vibratoCents;
+  lfo.connect(lfoGain);
+  lfoGain.connect(a.detune);
+  lfoGain.connect(b.detune);
+  lp.connect(node).connect(dest);
+}
+
+/** 오르골 벨: 사인 한 쌍(미세 디튠) + 짧게 사라지는 비정수배 배음 */
+export function bell(rig: Rig, dest: AudioNode, t: number, midi: number, vel: number): void {
+  const v = VOICES.bell;
+  const hz = midiToHz(midi);
+  const main = envelope(rig.ctx, t, { attack: v.attack, gate: 0, release: v.release, peak: v.gain * vel, sustain: 1 });
+  osc(rig.ctx, 'sine', hz, t, main.end, -v.detuneCents).connect(main.node);
+  osc(rig.ctx, 'sine', hz, t, main.end, v.detuneCents).connect(main.node);
+  main.node.connect(dest);
+  const top = envelope(rig.ctx, t, { attack: v.attack, gate: 0, release: v.partialRelease, peak: v.gain * v.partialGain * vel, sustain: 1 });
+  osc(rig.ctx, 'sine', hz * v.partialRatio, t, top.end).connect(top.node).connect(dest);
+}
+
 /** 패드: 느리게 열리는 디튠 톱니 화음 */
 export function pad(rig: Rig, dest: AudioNode, t: number, midis: readonly number[], gateSec: number): void {
   const v = VOICES.pad;
@@ -171,7 +204,7 @@ export function brass(rig: Rig, dest: AudioNode, t: number, midi: number, gateSe
 
 // ── 효과음 ───────────────────────────────────────────
 /** pitch: 전체 배율(±5% 랜덤), vol: 효과음 개별 배율 */
-export function sfxLayer(rig: Rig, dest: AudioNode, layer: SfxLayer, t0: number, pitch: number): void {
+export function sfxLayer(rig: Rig, dest: AudioNode, layer: SfxLayer, t0: number, pitch: number, wetDest?: AudioNode): void {
   const start = t0 + layer.at;
   const { node, end } = envelope(rig.ctx, start, { attack: layer.attack, gate: 0, release: layer.dur, peak: layer.gain, sustain: 1 });
   if (layer.wave === 'noise') {
@@ -187,7 +220,13 @@ export function sfxLayer(rig: Rig, dest: AudioNode, layer: SfxLayer, t0: number,
   } else {
     const o = osc(rig.ctx, layer.wave, layer.f0 * pitch, start, end);
     o.frequency.exponentialRampToValueAtTime(layer.f1 * pitch, end);
-    o.connect(node);
+    if (layer.filter?.cutoff !== undefined) o.connect(filter(rig.ctx, layer.filter.type, layer.filter.cutoff, layer.filter.q)).connect(node);
+    else o.connect(node);
   }
   node.connect(dest);
+  if (layer.wet !== undefined && wetDest) {
+    const send = rig.ctx.createGain();
+    send.gain.value = layer.wet;
+    node.connect(send).connect(wetDest);
+  }
 }

@@ -13,5 +13,7 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    // 복셀 모델 전수 검사(관람차 24프레임 등)가 개발 서버·에이전트가 함께 돌 때 5초를 넘기는 일이 있었다
+    testTimeout: 20000,
   },
 });

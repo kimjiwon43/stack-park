@@ -15,9 +15,13 @@ const INVITE = 'KeyC';
 const ACCEPT = 'KeyY';
 const DECLINE = 'KeyN';
 const OVERVIEW = 'KeyF';
+const ZOMBIE = 'KeyZ';
+const JUMP = 'KeyJ';
+const DASH_KEYS = ['ShiftLeft', 'ShiftRight'] as const;
+const FIRE_KEYS = ['KeyX', 'KeyK'] as const;
 
 export interface Input {
-  /** 이번 프레임의 의도를 읽고 엣지 입력(Space·T·C·Y·N)을 비운다 */
+  /** 이번 프레임의 의도를 읽고 엣지 입력(Space·T·C·Y·N·Z)을 비운다 */
   read(): Intent;
 }
 
@@ -29,7 +33,11 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
   let accept = false;
   let decline = false;
   let overview = false;
-  const handled = new Set<string>([...Object.values(KEYS).flat(), INTERACT, SKIP, INVITE, ACCEPT, DECLINE, OVERVIEW]);
+  let zombie = false;
+  let dash = false;
+  let jump = false;
+  let fireTap = false;
+  const handled = new Set<string>([...Object.values(KEYS).flat(), INTERACT, SKIP, INVITE, ACCEPT, DECLINE, OVERVIEW, ZOMBIE, JUMP, ...DASH_KEYS, ...FIRE_KEYS]);
 
   target.addEventListener('keydown', (e) => {
     if (isChatOpen()) return; // 채팅 입력 중에는 게임 키를 받지 않는다
@@ -43,6 +51,10 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
     if (e.code === ACCEPT) accept = true;
     if (e.code === DECLINE) decline = true;
     if (e.code === OVERVIEW) overview = true;
+    if (e.code === ZOMBIE) zombie = true;
+    if (e.code === JUMP) jump = true;
+    if (e.code === DASH_KEYS[0] || e.code === DASH_KEYS[1]) dash = true;
+    if (e.code === FIRE_KEYS[0] || e.code === FIRE_KEYS[1]) fireTap = true;
   });
   target.addEventListener('keyup', (e) => {
     held.delete(e.code);
@@ -60,7 +72,11 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
         accept = false;
         decline = false;
         overview = false;
-        return { moveX: 0, moveY: 0, rotate: 0, interact: false, skipTime: false, invite: false, accept: false, decline: false, overview: false };
+        zombie = false;
+        dash = false;
+        jump = false;
+        fireTap = false;
+        return { moveX: 0, moveY: 0, rotate: 0, interact: false, skipTime: false, invite: false, accept: false, decline: false, overview: false, zombie: false, dash: false, jump: false, fire: false };
       }
       const intent: Intent = {
         moveX: any(KEYS.right) - any(KEYS.left),
@@ -72,6 +88,10 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
         accept,
         decline,
         overview,
+        zombie,
+        dash,
+        jump,
+        fire: fireTap || any(FIRE_KEYS) > 0,
       };
       interact = false;
       skip = false;
@@ -79,6 +99,10 @@ export function createInput(target: Window, isChatOpen: () => boolean): Input {
       accept = false;
       decline = false;
       overview = false;
+      zombie = false;
+      dash = false;
+      jump = false;
+      fireTap = false;
       return intent;
     },
   };

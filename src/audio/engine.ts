@@ -6,6 +6,7 @@
 import { AUDIO, LAYERS, SFX, SFX_KEYS, type Layer, type SfxKey } from '../config/audio';
 import type { Scheduled } from './sequencer';
 import * as synth from './synth';
+import { sfxLimit } from './theory';
 import type { MusicEvent } from './score';
 
 export interface Engine {
@@ -62,10 +63,18 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
   sfxBus.gain.value = AUDIO.volume.sfx;
   sfxBus.connect(master);
 
+  // 효과음용 울림(보스 으르렁·정화 차임 등 wet 센드가 있는 소리만). 임펄스는 음악 리버브와 공유
+  const sfxWetIn = ctx.createGain();
+  const sfxConvolver = ctx.createConvolver();
+  const sfxWetOut = ctx.createGain();
+  sfxWetOut.gain.value = AUDIO.sfx.wetReturn;
+  sfxWetIn.connect(sfxConvolver).connect(sfxWetOut).connect(sfxBus);
+
   const reverbIn = ctx.createGain();
   reverbIn.gain.value = 0;
   const convolver = ctx.createConvolver();
   convolver.buffer = makeImpulse(ctx);
+  sfxConvolver.buffer = convolver.buffer;
   reverbIn.connect(convolver).connect(musicBus);
 
   const buses = {} as Record<Layer, GainNode>;
@@ -102,7 +111,11 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
         synth.pad(rig, buses.pad, time, e.midis, e.steps * stepSec);
         break;
       case 'lead':
-        synth.lead(rig, buses.lead, time, e.midi, e.steps * stepSec, e.detune);
+        if (e.eerie) synth.eerieLead(rig, buses.lead, time, e.midi, e.steps * stepSec, e.detune);
+        else synth.lead(rig, buses.lead, time, e.midi, e.steps * stepSec, e.detune);
+        break;
+      case 'bell':
+        synth.bell(rig, buses.keys, time, e.midi, e.vel);
         break;
       case 'brass':
         synth.brass(rig, buses.brass, time, e.midi, e.steps * stepSec, e.vel);
@@ -138,11 +151,12 @@ export function createEngine(initiallyMuted: boolean): Engine | null {
       if (!slot) return;
       slot.ends = slot.ends.filter((end) => end > now);
       // 동시 재생 수·연속 재생 간격 제한
-      if (slot.ends.length >= AUDIO.sfx.maxVoices || now - slot.last < AUDIO.sfx.minGapSec) return;
+      const limit = sfxLimit(key);
+      if (slot.ends.length >= limit.maxVoices || now - slot.last < limit.minGapSec) return;
       const pitch = 1 + (Math.random() - AUDIO.half) * AUDIO.sfx.pitchSpan;
       let length = 0;
       for (const layer of SFX[key]) {
-        synth.sfxLayer(rig, sfxBus, layer, now, pitch);
+        synth.sfxLayer(rig, sfxBus, layer, now, pitch, sfxWetIn);
         length = Math.max(length, layer.at + layer.dur);
       }
       slot.ends.push(now + length);

@@ -4,7 +4,8 @@
 import type { ModelId } from './index';
 import type { ModelDef } from './voxel';
 import { characterAnims } from './defs/characters';
+import { zombieAnims } from './defs/zombies';
 
 export type AnimState = 'idle' | 'walk' | 'cheer' | 'sit';
 
-export const ANIMS: Partial<Record<ModelId, Partial<Record<AnimState, ModelDef>>>> = characterAnims();
+export const ANIMS: Partial<Record<ModelId, Partial<Record<AnimState, ModelDef>>>> = { ...characterAnims(), ...zombieAnims() };

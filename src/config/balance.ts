@@ -1,6 +1,9 @@
 // 수치 단일 정보원 (G-06). 게임플레이 프로그래머 소유.
 // 규칙: src/ 의 다른 파일에는 0·1 외의 숫자 리터럴을 쓰지 않는다. 여기서 이름을 붙여 읽는다.
 import type { ModelId } from '../models';
+import { ZOMBIE } from './zombie';
+
+export type { DropKind, EnemyDef, ThreatLevel, UltEffect, UltParams, UltTune, WaveDef, ZombieKind } from './zombie';
 
 /** 수학 상수(숫자 리터럴 대신 이름으로) */
 export const MATH = {
@@ -306,14 +309,24 @@ export interface ParadeThemeDef {
   readonly repeatSec: number | null;
 }
 
+/** 가장자리 기울기까지 0 으로 닫히는 방사형 알파 감쇠(smoothstep). [반지름 비율 0~1, 알파 0~1] 정지점 — 번짐·그림자의 테두리를 없앤다 */
+const softFalloff = (steps: number, power: number): readonly (readonly [number, number])[] =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const s = t * t * (3 - 2 * t);
+    return [t, Math.pow(1 - s, power)] as const;
+  });
+
 export const BALANCE = {
   clock: { maxDeltaMs: 50 }, // G-04: 탭 복귀 시 delta 폭증 방지
+  /** 한밤의 소동(ZOMBIE.md) — 표는 config/zombie.ts */
+  zombie: ZOMBIE,
   time: { msToSec: 0.001 },
   collision: { passes: 3 },
   rng: { seed: 20261204, mul: 1664525, add: 1013904223, mod: 4294967296 },
 
   // ── 화면 ─────────────────────────────────────────────
-  view: { targetW: 320, targetH: 180, centerY: 0.54, minScale: 1 },
+  view: { targetW: 440, targetH: 248, centerY: 0.54, minScale: 1 },
   hud: { petBannerMs: 1800 },
 
   // ── 모바일 터치 조작 ─────────────────────────────
@@ -324,6 +337,23 @@ export const BALANCE = {
     knobFrac: 0.62,
     /** 버튼 연타 잠금(ms) */
     tapLockMs: 140,
+    /** 화면 터치 조작(버튼 없음): 꾹 누르면 그쪽으로 이동 · 톡 = 타기/점프 · 다른 손가락 꾹 = 사격 · 두 번 탭 = 대시 · 두 번 탭 후 꾹 = 제자리 사격 */
+    gesture: {
+      /** 이 안에 뗀 짧은 터치는 '톡'(ms) */
+      tapMs: 220,
+      /** 톡으로 보는 최대 손가락 이동(px) */
+      tapSlopPx: 14,
+      /** 누른 뒤 이 시간이 지나야 이동이 시작된다(톡과 구별, ms) */
+      moveDelayMs: 140,
+      /** 두 번째 탭으로 보는 간격(ms) */
+      doubleTapMs: 320,
+      /** 두 번째 터치를 이만큼 누르고 있으면 제자리 사격(ms) */
+      fireHoldMs: 200,
+      /** 이동 최고 속도에 닿는 손가락-캐릭터 거리(px) */
+      fullRadiusPx: 90,
+      /** 이 거리 안은 멈춤(px) */
+      deadPx: 14,
+    },
   },
 
   // ── 온라인(같은 방에 모인 다른 플레이어) ──────────────
@@ -377,17 +407,19 @@ export const BALANCE = {
     layerStep: 1,
     outlinePad: 1,
     darkenMax: 0.34,
-    shadowRadius: 0.62,
+    // 그림자: 딱딱한 2겹 타원 대신 부드러운 방사형 한 장. 가장자리가 옅게 번지므로 반지름을 조금 키웠다
+    shadowRadius: 0.78,
     shadowRy: 0.62,
-    shadowRings: [1, 0.66] as readonly number[],
+    shadow: { radius: 16, peak: 0.5, falloff: softFalloff(14, 1.2) },
     cullMargin: 18,
     floorBleed: 1,
     bloom: {
-      radius: 19, rings: [1, 0.7, 0.4] as readonly number[], ringAlpha: 0.14, alpha: 0.55, groundRadius: 28, groundAlpha: 0.2, groundRy: 0.7,
+      radius: 17, peak: 0.65, falloff: softFalloff(18, 1.5), alpha: 0.36, groundRadius: 28, groundAlpha: 0.24, groundRy: 0.7,
+      haloRadius: 36, haloAlpha: 0.11, shimmerHz: 1.4, shimmerAmp: 0.08,
       /** 모델별 빛 번짐 배율(없으면 1). 워터 슬라이드는 밤에 너무 밝아 줄인다 */
       modelScale: { slideChute: 0.16, slideRaft: 0.3, waterSlideTower: 0.3 } as Partial<Record<ModelId, number>>,
     },
-    sky: { dusk: 0.3, night: 0.14 },
+    sky: { dusk: 0.3, night: 0.14, edgeGlow: 0.08 },
     held: { liftExtra: -2, sway: 0.18, swayHz: 3.2, handSide: 0.55 },
     starAlphaMin: 0.25,
     ghostAlpha: 0.55,
@@ -408,7 +440,7 @@ export const BALANCE = {
     heart: [16, 13, 5, 2, 1] as const,
     size: 2, freshSize: 3, freshSec: 0.25, twinkleHz: 13, alpha: 1, haloPad: 1, haloAlpha: 0.32, twinkleAfter: 0.55,
   },
-  stars: { minLevel: 0.02, count: 18, twinkleHz: 1.7, size: 1, bigSize: 3 },
+  stars: { minLevel: 0.02, count: 34, twinkleHz: 2.1, size: 1, bigSize: 3 },
 
   // ── 시간 ─────────────────────────────────────────────
   dayCycle: { daySec: 120, duskSec: 24 },
@@ -456,6 +488,10 @@ export const BALANCE = {
     jumpGravity: 330,
     hopVelocity: 74,
     stepHopVelocity: 52,
+    bounceVelocity: 92,
+    airBounceVelocity: 84,
+    maxJumps: 2,
+    jumpClearLift: 6,
     squashSec: 0.34,
     squashAmp: 0.28,
     squashCycles: 2,
@@ -585,6 +621,7 @@ export const BALANCE = {
     walkMin: 5, walkMax: 12, pauseMin: 1.5, pauseMax: 4,
     watchOffset: 15, offsetEase: 3, turnRate: 10, bobPerUnit: 0.5, bobHeight: 1.1,
     startSpread: 1,
+    askReach: 44, rideInviteReach: 150, followSpeed: 76, followGap: 14, seatOffset: 9, saySec: 4.5,
   },
 
   // ── 입자 ─────────────────────────────────────────────
@@ -593,13 +630,14 @@ export const BALANCE = {
     fadeFrac: 0.3,
     fireflyTarget: 26,
     fireflyRadius: 140,
-    fireflySpawnEverySec: 0.25,
+    fireflySpawnEverySec: 0.16,
     kinds: {
       heart: { gravity: -16, drag: 1.4, lifeMin: 0.9, lifeMax: 1.35 },
       star: { gravity: 40, drag: 1.2, lifeMin: 0.55, lifeMax: 0.9 },
       confetti: { gravity: 26, drag: 0.9, lifeMin: 1.4, lifeMax: 2.4 },
       note: { gravity: -9, drag: 0.7, lifeMin: 1.4, lifeMax: 2 },
       firefly: { gravity: 0, drag: 0.8, lifeMin: 5, lifeMax: 9 },
+      mist: { gravity: 0, drag: 0.4, lifeMin: 5, lifeMax: 7 },
     },
     fireflyWander: 7, fireflyBlinkHz: 2.2, fireflyLift: 8, fireflyLiftSpread: 10,
     pops: {

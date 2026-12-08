@@ -1,5 +1,5 @@
 // 음악 이론 순수 함수. 소리 없이 테스트할 수 있다.
-import { AUDIO, QUALITY_TONES, type ChordSpec } from '../config/audio';
+import { AUDIO, QUALITY_TONES, type ChordSpec, type SfxKey } from '../config/audio';
 
 export function midiToHz(midi: number): number {
   return AUDIO.a4Hz * Math.pow(AUDIO.octaveRatio, (midi - AUDIO.a4Midi) / AUDIO.semitonesPerOctave);
@@ -7,6 +7,11 @@ export function midiToHz(midi: number): number {
 
 export function centsToRatio(cents: number): number {
   return Math.pow(AUDIO.octaveRatio, cents / AUDIO.centsPerOctave);
+}
+
+/** 효과음 키별 동시 재생 수·최소 간격(기본값 + 키별 덮어쓰기) */
+export function sfxLimit(key: SfxKey): { readonly maxVoices: number; readonly minGapSec: number } {
+  return AUDIO.sfx.limits[key] ?? { maxVoices: AUDIO.sfx.maxVoices, minGapSec: AUDIO.sfx.minGapSec };
 }
 
 /** 범위를 벗어난 접근은 조용히 넘기지 않고 바로 실패한다(악보 데이터 오류) */

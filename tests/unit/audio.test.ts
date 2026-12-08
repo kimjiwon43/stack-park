@@ -8,13 +8,14 @@ import {
   SECTIONS,
   SFX,
   SFX_KEYS,
+  THREAT,
   TIMES_OF_DAY,
   type TimeOfDay,
 } from '../../src/config/audio';
-import { chordAt, layerTargets, stepEvents, type MusicEvent } from '../../src/audio/score';
+import { chordAt, layerTargets, stepEvents, threatChordAt, type MusicEvent } from '../../src/audio/score';
 import { createSequencer, type Scheduled } from '../../src/audio/sequencer';
 import { parseMuted, serializeMuted } from '../../src/audio/storage';
-import { midiToHz } from '../../src/audio/theory';
+import { midiToHz, sfxLimit } from '../../src/audio/theory';
 
 const mixTimes = (items: readonly Scheduled[]) => items.filter((i) => i.kind === 'mix');
 
@@ -247,6 +248,219 @@ describe('룩어헤드 시퀀서(순수)', () => {
         expect(evs.length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('위협 편곡(한밤의 소동·보스)', () => {
+  const levels = [1, 2] as const;
+  const music = (items: readonly Scheduled[]) => items.filter((i): i is Extract<Scheduled, { kind: 'music' }> => i.kind === 'music');
+  const mixOf = (items: readonly Scheduled[]) => items.filter((i): i is Extract<Scheduled, { kind: 'mix' }> => i.kind === 'mix');
+  const bar1 = (threat: 1 | 2) => (AUDIO.secondsPerMinute / THREAT[threat].bpm / AUDIO.stepsPerBeat) * AUDIO.stepsPerBar;
+
+  it.each(levels)('위협 %i: 8마디, 패턴 16스텝, 마이너 계열 코드, 템포는 평화보다 느리지 않거나 같은 키', (lv) => {
+    const s = THREAT[lv];
+    expect(s.chords).toHaveLength(AUDIO.loopBars);
+    expect(s.lead).toHaveLength(AUDIO.loopBars);
+    expect(s.bell).toHaveLength(AUDIO.loopBars);
+    for (const p of [s.kick, s.snare, s.hat, s.openHat, s.bass, s.keys, s.fill]) expect(p).toHaveLength(AUDIO.stepsPerBar);
+    for (const ch of s.bass) if (ch !== '.') expect(BASS_TOKENS[ch]).toBeDefined();
+    for (const bar of s.chords) expect([1, 2]).toContain(bar.length);
+    // 첫 코드는 으뜸음 E♭ 의 마이너
+    expect(s.chords[0]?.[0]).toEqual({ root: 0, q: 'min9' });
+    for (const notes of [...s.lead, ...s.bell]) {
+      for (const [start, toneIdx, len] of notes) {
+        expect(start).toBeGreaterThanOrEqual(0);
+        expect(start + len).toBeLessThanOrEqual(AUDIO.stepsPerBar);
+        expect(toneIdx).toBeGreaterThanOrEqual(0);
+        expect(toneIdx).toBeLessThan(QUALITY_TONES.maj7.length);
+      }
+    }
+    expect(s.mix.pad).toBeLessThan(SECTIONS.evening.mix.pad); // 패드 낮게
+    expect(s.reverb).toBeGreaterThanOrEqual(SECTIONS.evening.reverb); // 리버브 깊게
+    expect(s.mix.brass).toBe(0);
+  });
+
+  it('보스는 템포가 오르고 베이스가 강조되며 드럼 필이 있다', () => {
+    expect(THREAT[2].bpm).toBeGreaterThan(THREAT[1].bpm);
+    expect(THREAT[2].mix.bass).toBeGreaterThan(THREAT[1].mix.bass);
+    expect(THREAT[1].fillBars).toHaveLength(0);
+    expect(THREAT[2].fillBars.length).toBeGreaterThan(0);
+  });
+
+  it('심장박동 킥: 센 킥 바로 뒤에 여린 킥(쿵-둥)이 온다', () => {
+    const k = THREAT[1].kick;
+    expect(k.charAt(0)).toBe('x');
+    expect(k.charAt(1)).toBe('o');
+  });
+
+  it.each(levels)('위협 %i: 리드·벨 음은 항상 그 시점 코드의 코드톤(피치클래스)이고 같은 입력은 같은 결과', (lv) => {
+    let leads = 0;
+    let bells = 0;
+    for (let bar = 0; bar < AUDIO.loopBars; bar += 1) {
+      for (let step = 0; step < AUDIO.stepsPerBar; step += 1) {
+        const chord = threatChordAt(lv, bar, step);
+        const pcs = QUALITY_TONES[chord.q].map((n) => (AUDIO.keyRootMidi + chord.root + n) % AUDIO.semitonesPerOctave);
+        const evs = stepEvents('day', false, bar, step, lv);
+        expect(evs).toEqual(stepEvents('day', false, bar, step, lv));
+        for (const e of evs) {
+          if (e.kind === 'lead' || e.kind === 'bell') {
+            expect(pcs).toContain(e.midi % AUDIO.semitonesPerOctave);
+            if (e.kind === 'lead') {
+              leads += 1;
+              expect(e.eerie).toBe(true);
+            } else bells += 1;
+          }
+          expect(e.kind).not.toBe('brass');
+        }
+      }
+    }
+    expect(leads).toBeGreaterThan(0);
+    expect(bells).toBeGreaterThan(0);
+  });
+
+  it('시간대·퍼레이드와 무관하게 위협 편곡이 나온다(위협 우선, 브라스·탬버린 없음)', () => {
+    for (const t of TIMES_OF_DAY) {
+      for (const parade of [false, true]) {
+        for (let step = 0; step < AUDIO.stepsPerBar; step += 1) {
+          expect(stepEvents(t, parade, 0, step, 1)).toEqual(stepEvents('day', false, 0, step, 1));
+        }
+        expect(layerTargets(t, parade, 1)).toEqual(THREAT[1].mix);
+      }
+    }
+  });
+
+  it('평화(0)는 기존 편곡 그대로다', () => {
+    for (const t of TIMES_OF_DAY) {
+      expect(stepEvents(t, true, 3, 4, 0)).toEqual(stepEvents(t, true, 3, 4));
+      expect(layerTargets(t, true, 0)).toEqual(layerTargets(t, true));
+    }
+  });
+
+  it('setThreat 은 마디 경계에서만 적용된다', () => {
+    const seq = createSequencer();
+    seq.advance(0, barSec('day') * 0.5);
+    seq.setThreat(1);
+    expect(seq.snapshot().threat).toBe(0); // 마디 중간: 아직 평화
+    const after = seq.advance(0, barSec('day') * 1.5);
+    const mixes = mixOf(after);
+    expect(mixes).toHaveLength(1);
+    expect(seq.snapshot().threat).toBe(1);
+    const m = mixes[0];
+    if (!m) throw new Error('mix 없음');
+    expect(m.threat).toBe(1);
+    expect(m.reverb).toBe(THREAT[1].reverb);
+    // 경계 시각은 평화 템포 마디의 시작이고, 그 뒤 스텝은 위협 템포
+    const dayStep = barSec('day') / AUDIO.stepsPerBar;
+    const k = (m.time - AUDIO.startDelaySec) / dayStep / AUDIO.stepsPerBar;
+    expect(k).toBeCloseTo(Math.round(k), 6);
+    const post = music(after).filter((i) => i.time >= m.time);
+    expect(post[0]?.stepSec).toBeCloseTo(bar1(1) / AUDIO.stepsPerBar, 9);
+    expect(music(after).filter((i) => i.time < m.time).every((i) => i.stepSec === dayStep)).toBe(true);
+  });
+
+  it('시작 전 setThreat 은 즉시 적용되고, 1→2 전환과 해제(0)도 마디 경계에서 일어난다', () => {
+    const seq = createSequencer();
+    seq.setThreat(1);
+    expect(mixOf(seq.advance(0, 0.1))[0]?.threat).toBe(1);
+    seq.setThreat(2);
+    expect(seq.snapshot().threat).toBe(1);
+    expect(mixOf(seq.advance(0, bar1(1) * 1.2))[0]?.threat).toBe(2);
+    seq.setThreat(0);
+    expect(seq.snapshot().threat).toBe(2);
+    seq.advance(0, bar1(2) * 3);
+    expect(seq.snapshot().threat).toBe(0);
+  });
+
+  it('위협을 켰다 바로 끄면 보류가 취소되어 mix 가 나오지 않는다', () => {
+    const seq = createSequencer();
+    seq.advance(0, barSec('day') * 0.5);
+    seq.setThreat(2);
+    seq.setThreat(0);
+    expect(mixOf(seq.advance(0, barSec('day') * 1.5))).toHaveLength(0);
+  });
+
+  it('위협 중 시간대·퍼레이드가 바뀌어도 위협 편곡이 유지되고, 해제하면 현재 시간대로 복귀한다', () => {
+    const seq = createSequencer();
+    seq.setTimeOfDay('day');
+    seq.setThreat(1);
+    seq.advance(0, 0.1);
+    seq.setTimeOfDay('evening');
+    seq.setParade(true);
+    const during = mixOf(seq.advance(0, bar1(1) * 1.5));
+    expect(during).toHaveLength(1);
+    expect(during[0]?.threat).toBe(1);
+    expect(during[0]?.targets).toEqual(THREAT[1].mix); // 퍼레이드 브라스 없음
+    expect(seq.snapshot().section).toBe('evening');
+    seq.setThreat(0);
+    const back = mixOf(seq.advance(0, bar1(1) * 3));
+    const m = back[back.length - 1];
+    expect(m?.threat).toBe(0);
+    expect(m?.section).toBe('evening');
+    expect(m?.parade).toBe(true);
+    expect(m?.targets).toEqual(layerTargets('evening', true));
+    expect(seq.snapshot().bar).toBeLessThan(AUDIO.loopBars);
+  });
+
+  it('위협 중 시간대 변경은 악보를 처음으로 돌리지 않는다(위협 루프 유지)', () => {
+    const seq = createSequencer();
+    seq.setThreat(1);
+    seq.advance(0, bar1(1) * 2.5);
+    seq.setTimeOfDay('sunset');
+    seq.advance(0, bar1(1) * 3.2);
+    expect(seq.snapshot().bar).toBeGreaterThanOrEqual(3);
+  });
+
+  it('위협 1·2 모두 한 루프 동안 예외 없이 이벤트를 만들고 위협 템포를 쓴다', () => {
+    for (const lv of levels) {
+      const seq = createSequencer();
+      seq.setThreat(lv);
+      const items = music(seq.advance(0, bar1(lv) * AUDIO.loopBars));
+      expect(items.length).toBeGreaterThan(0);
+      expect(items[0]?.stepSec).toBeCloseTo(bar1(lv) / AUDIO.stepsPerBar, 9);
+      expect(seq.snapshot().bar).toBe(0);
+    }
+  });
+});
+
+describe('좀비 모드 효과음', () => {
+  const zombieKeys = ['zombieGroan', 'zombieHit', 'purify', 'waveStart', 'playerHurt', 'faint', 'powerUp', 'bossRoar', 'dawn'] as const;
+  const total = (k: (typeof zombieKeys)[number]) => Math.max(...SFX[k].map((l) => l.at + l.dur));
+
+  it('9종이 모두 SfxKey 에 있고 길이 0.05~0.4초(엔진 꼬리 어택 포함)', () => {
+    for (const k of zombieKeys) {
+      expect(SFX_KEYS).toContain(k);
+      expect(total(k)).toBeGreaterThanOrEqual(0.05);
+      expect(total(k) + 0.005).toBeLessThanOrEqual(0.4);
+    }
+  });
+
+  it('상한: 모든 키 동시 3개 이하·간격 30ms 이상, zombieGroan 은 더 낮고 넓다', () => {
+    for (const k of SFX_KEYS) {
+      expect(sfxLimit(k).maxVoices).toBeLessThanOrEqual(AUDIO.sfx.maxVoices);
+      expect(sfxLimit(k).minGapSec).toBeGreaterThanOrEqual(AUDIO.sfx.minGapSec);
+    }
+    expect(sfxLimit('zombieGroan').maxVoices).toBe(2);
+    expect(sfxLimit('zombieGroan').minGapSec).toBeGreaterThan(sfxLimit('step').minGapSec * 5);
+    expect(sfxLimit('purify')).toEqual(sfxLimit('interact'));
+  });
+
+  it('게인은 배경으로 작다(기존 최대 0.5 이하) / 좀비 으르렁은 더 작다', () => {
+    for (const k of zombieKeys) for (const l of SFX[k]) expect(l.gain).toBeLessThanOrEqual(0.5);
+    const groan = Math.max(...SFX.zombieGroan.map((l) => l.gain));
+    expect(groan).toBeLessThanOrEqual(0.25);
+  });
+
+  it('성격: 으르렁은 낮고 하강, 경고는 반음 부딪힘, 정화는 상승 4음 이상, 새벽은 퍼레이드보다 길지 않다', () => {
+    for (const l of SFX.zombieGroan) expect(l.f1).toBeLessThan(l.f0);
+    expect(Math.max(...SFX.zombieGroan.filter((l) => l.wave === 'triangle').map((l) => l.f0))).toBeLessThan(300);
+    const ws = SFX.waveStart.filter((l) => l.wave === 'triangle').map((l) => l.f0);
+    expect((ws[1] ?? 0) / (ws[0] ?? 1)).toBeCloseTo(Math.pow(2, 1 / 12), 1);
+    const pu = SFX.purify.filter((l) => l.wave === 'sine' && l.f0 === l.f1 && l.gain >= 0.28);
+    expect(pu.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < pu.length; i += 1) expect(pu[i]?.f0).toBeGreaterThan(pu[i - 1]?.f0 ?? Infinity);
+    expect(SFX.bossRoar.some((l) => l.wave === 'sawtooth' && l.f0 < 120)).toBe(true);
+    expect(SFX.bossRoar.some((l) => l.wet !== undefined)).toBe(true);
+    expect(total('dawn')).toBeLessThanOrEqual(total('bossRoar') + 0.02);
   });
 });
 

@@ -16,8 +16,22 @@ export const SFX_KEYS = [
   'paradeStart',
   'timeChange',
   'cameraTurn',
+  // 저녁 좀비 모드(한밤의 소동)
+  'zombieGroan',
+  'zombieHit',
+  'purify',
+  'waveStart',
+  'playerHurt',
+  'faint',
+  'powerUp',
+  'bossRoar',
+  'dawn',
 ] as const;
 export type SfxKey = (typeof SFX_KEYS)[number];
+
+/** 위협 단계: 0=평화(시간대 편곡), 1=한밤의 소동, 2=보스 */
+export type ThreatLevel = 0 | 1 | 2;
+export type ThreatArrangement = 1 | 2;
 
 export const LAYERS = ['keys', 'bass', 'drums', 'lead', 'pad', 'brass'] as const;
 export type Layer = (typeof LAYERS)[number];
@@ -94,6 +108,11 @@ export const AUDIO = {
     pitchSpan: 0.1, // ±5%
     maxVoices: 3,
     minGapSec: 0.03, // 같은 키 연속 재생 최소 간격
+    wetReturn: 0.7, // 효과음 리버브 리턴(레이어 wet 센드가 있는 소리만 울림)
+    /** 키별 상한 덮어쓰기. 좀비 소리는 동시에 많이 나므로 더 낮고 넓게 */
+    limits: { zombieGroan: { maxVoices: 2, minGapSec: 0.3 } } as Readonly<
+      Partial<Record<(typeof SFX_KEYS)[number], { readonly maxVoices: number; readonly minGapSec: number }>>
+    >,
   },
 } as const;
 
@@ -235,6 +254,122 @@ export const PARADE = {
   scale: { keys: 1, bass: 1, drums: 1.2, lead: 0.7, pad: 0.6, brass: 1 } as Readonly<Record<Layer, number>>,
 } as const;
 
+/**
+ * 위협 편곡(한밤의 소동 / 보스). 같은 키 E♭ 의 마이너 변주(Ebm9 – Cbmaj7 – Abm7 – Bb13 …), 직접 작곡.
+ * 으스스 귀엽게: 심장박동 킥(x 다음 o = 쿵-둥), 느린 비브라토의 디튠 리드, 오르골 같은 벨, 깊은 리버브, 낮은 패드.
+ * 주의: lead·bell 의 NoteSpec 두 번째 값은 반음이 아니라 "그 시점 코드의 코드톤 인덱스"(0 근음 … 5 옥타브)다.
+ * 그래서 코드가 바뀌어도 항상 코드톤 위에 있다. 악보에 올리는 음높이는 leadLift/bellLift(반음)만큼 위.
+ */
+export interface ThreatSpec extends SectionSpec {
+  readonly bell: readonly (readonly NoteSpec[])[];
+  /** 필 스네어 패턴과 그 필이 들어가는 마디 */
+  readonly fill: string;
+  readonly fillBars: readonly number[];
+  readonly leadLift: number;
+  readonly bellLift: number;
+}
+
+export const THREAT: Readonly<Record<ThreatArrangement, ThreatSpec>> = {
+  // 1: 한밤의 소동. 느리게 두근두근, 소리는 작고 리버브는 깊다
+  1: {
+    bpm: 100,
+    chords: [
+      [q(0, 'min9')],
+      [q(8, 'maj7')],
+      [q(5, 'min7')],
+      [q(7, 'dom13')],
+      [q(0, 'min9')],
+      [q(3, 'maj7')],
+      [q(8, 'maj7'), q(7, 'dom9')],
+      [q(5, 'min7'), q(7, 'dom13')],
+    ],
+    kick: 'xo..xo..xo..xo..',
+    snare: '........x.......',
+    hat: 'x.o.x.o.x.o.x.o.',
+    openHat: '..............x.',
+    bass: '1.....8.1...5...',
+    bassGateSteps: 2,
+    keys: 'x.....x.......x.',
+    keysGateSteps: 3,
+    lead: [
+      [[0, 2, 6], [8, 3, 4], [12, 1, 4]],
+      [[0, 3, 4], [6, 2, 2], [8, 1, 6]],
+      [[2, 1, 4], [8, 3, 2], [10, 2, 6]],
+      [[0, 3, 4], [6, 1, 4], [12, 2, 4]],
+      [[0, 3, 6], [8, 2, 2], [10, 1, 6]],
+      [[0, 2, 4], [6, 3, 4], [12, 1, 4]],
+      [[0, 1, 4], [4, 2, 4], [8, 3, 4], [12, 2, 4]],
+      [[0, 2, 4], [4, 1, 2], [8, 3, 6]],
+    ],
+    bell: [
+      [[3, 2, 1], [11, 3, 1]],
+      [[3, 1, 1], [7, 3, 1], [14, 2, 1]],
+      [[3, 2, 1], [11, 1, 1]],
+      [[5, 3, 1], [13, 2, 1]],
+      [[3, 1, 1], [11, 2, 1]],
+      [[3, 3, 1], [7, 2, 1], [14, 1, 1]],
+      [[3, 2, 1], [7, 1, 1], [11, 3, 1], [15, 2, 1]],
+      [[3, 1, 1], [10, 3, 1]],
+    ],
+    fill: '................',
+    fillBars: [],
+    chorusCents: 18,
+    mix: { keys: 0.6, bass: 0.85, drums: 0.55, lead: 0.8, pad: 0.3, brass: 0 },
+    reverb: 1.3,
+    leadLift: 12,
+    bellLift: 24,
+  },
+  // 2: 보스. 템포가 오르고 베이스·드럼이 앞으로, 필이 들어간다
+  2: {
+    bpm: 112,
+    chords: [
+      [q(0, 'min9')],
+      [q(8, 'maj7')],
+      [q(5, 'min7')],
+      [q(7, 'dom13')],
+      [q(0, 'min9')],
+      [q(3, 'maj7'), q(10, 'dom9')],
+      [q(8, 'maj7'), q(7, 'dom9')],
+      [q(5, 'min7'), q(7, 'dom13')],
+    ],
+    kick: 'xo.oxo.oxo.oxo.x',
+    snare: '....x.......x..x',
+    hat: 'xoxoxoxoxoxoxoxo',
+    openHat: '..x...x...x...x.',
+    bass: '1.1.8.1.1.1.8.5.',
+    bassGateSteps: 1,
+    keys: 'x..x..x...x..x..',
+    keysGateSteps: 2,
+    lead: [
+      [[0, 2, 3], [4, 3, 3], [8, 2, 2], [10, 1, 2], [12, 3, 4]],
+      [[0, 3, 2], [2, 2, 2], [4, 1, 4], [10, 2, 2], [12, 3, 4]],
+      [[0, 1, 3], [4, 2, 3], [8, 3, 2], [10, 2, 2], [12, 1, 4]],
+      [[0, 3, 3], [4, 1, 3], [8, 2, 2], [10, 3, 2], [12, 2, 4]],
+      [[0, 2, 3], [4, 3, 3], [8, 1, 2], [10, 2, 2], [12, 3, 4]],
+      [[0, 3, 3], [4, 2, 3], [8, 3, 2], [10, 1, 2], [12, 2, 4]],
+      [[0, 1, 3], [4, 3, 3], [8, 2, 2], [10, 1, 2], [12, 3, 4]],
+      [[0, 2, 2], [2, 3, 2], [4, 1, 4], [8, 3, 2], [10, 2, 2], [12, 1, 4]],
+    ],
+    bell: [
+      [[2, 2, 1], [6, 3, 1], [10, 1, 1], [14, 2, 1]],
+      [[1, 3, 1], [5, 2, 1], [9, 3, 1], [13, 1, 1]],
+      [[2, 2, 1], [6, 3, 1], [10, 1, 1], [14, 2, 1]],
+      [[1, 3, 1], [5, 2, 1], [9, 3, 1], [13, 1, 1]],
+      [[2, 2, 1], [6, 3, 1], [10, 1, 1], [14, 2, 1]],
+      [[1, 3, 1], [5, 2, 1], [9, 3, 1], [13, 1, 1]],
+      [[2, 2, 1], [6, 3, 1], [10, 1, 1], [14, 2, 1]],
+      [[1, 3, 1], [5, 2, 1], [9, 3, 1], [13, 1, 1]],
+    ],
+    fill: '............xoxx',
+    fillBars: [3, 7],
+    chorusCents: 22,
+    mix: { keys: 0.7, bass: 1.15, drums: 1, lead: 0.9, pad: 0.3, brass: 0 },
+    reverb: 1.1,
+    leadLift: 12,
+    bellLift: 24,
+  },
+};
+
 /** 악기 합성 파라미터 */
 export const VOICES = {
   kick: { f0: 160, f1: 48, sweepSec: 0.09, sec: 0.28, gain: 0.9 },
@@ -256,6 +391,10 @@ export const VOICES = {
   },
   lead: { gain: 0.3, attack: 0.012, sustain: 0.8, release: 0.12, lp: 2600, q: 1, squareMix: 0.5, vibratoHz: 5.5, vibratoCents: 7 },
   pad: { gain: 0.16, attack: 0.35, sustain: 1, release: 0.5, lp: 1100, q: 0.7, detune: 9 },
+  // 으스스 리드: 삼각+톱니 디튠, 느린 큰 비브라토, 느리게 열리는 어택
+  eerieLead: { gain: 0.24, attack: 0.07, sustain: 0.75, release: 0.4, lp: 1700, q: 1.5, sawMix: 0.3, vibratoHz: 3.1, vibratoCents: 24 },
+  // 오르골 벨: 사인 + 비정수배 배음(귀여운데 살짝 어긋남) + 디튠 짝
+  bell: { gain: 0.2, attack: 0.002, release: 0.8, partialRatio: 2.76, partialGain: 0.3, partialRelease: 0.25, detuneCents: 9 },
   brass: { gain: 0.26, attack: 0.02, sustain: 0.8, release: 0.08, lpStart: 700, lpEnd: 3200, lpSec: 0.1, q: 1, detune: 7 },
 } as const;
 
@@ -268,9 +407,12 @@ export interface SfxLayer {
   readonly dur: number;
   readonly gain: number;
   readonly attack: number;
-  readonly filter?: { readonly type: BiquadFilterType; readonly q: number };
+  /** noise: f0→f1 이 필터 스윕. 오실레이터: cutoff 가 있으면 그 주파수에 고정된 필터를 건다 */
+  readonly filter?: { readonly type: BiquadFilterType; readonly q: number; readonly cutoff?: number };
+  /** 효과음 리버브 센드(0~1). 없으면 드라이 */
+  readonly wet?: number;
 }
-const tone = (wave: OscillatorType, f0: number, f1: number, at: number, dur: number, gain = 0.5): SfxLayer => ({
+const tone = (wave: OscillatorType, f0: number, f1: number, at: number, dur: number, gain = 0.5, wet?: number): SfxLayer => ({
   wave,
   f0,
   f1,
@@ -278,6 +420,12 @@ const tone = (wave: OscillatorType, f0: number, f1: number, at: number, dur: num
   dur,
   gain,
   attack: 0.005,
+  ...(wet === undefined ? {} : { wet }),
+});
+/** 로우패스를 건 오실레이터(톱니파를 둥글게) */
+const softTone = (wave: OscillatorType, f0: number, f1: number, at: number, dur: number, gain: number, cutoff: number, wet?: number): SfxLayer => ({
+  ...tone(wave, f0, f1, at, dur, gain, wet),
+  filter: { type: 'lowpass', q: 1, cutoff },
 });
 const noise = (type: BiquadFilterType, f0: number, f1: number, at: number, dur: number, gain = 0.4, q = 1): SfxLayer => ({
   wave: 'noise',
@@ -337,4 +485,66 @@ export const SFX: Readonly<Record<SfxKey, readonly SfxLayer[]>> = {
   ],
   // 카메라 회전: 샥
   cameraTurn: [noise('bandpass', 600, 1800, 0, 0.12, 0.3, 1.2), tone('sine', 180, 120, 0, 0.05, 0.15)],
+
+  // ── 저녁 좀비 모드: 전부 배경으로 작게, 귀엽게 ──
+  // 좀비 "으어~": 졸린 두 음 하강 글라이드(동시에 많이 나므로 게인 낮게 + 별도 상한)
+  zombieGroan: [
+    tone('triangle', 205, 168, 0, 0.18, 0.2),
+    tone('sine', 410, 340, 0, 0.18, 0.05),
+    tone('triangle', 185, 124, 0.17, 0.21, 0.2),
+    tone('sine', 370, 250, 0.17, 0.21, 0.05),
+  ],
+  // 별사탕 명중: 톡 + 퐁
+  zombieHit: [tone('triangle', 880, 420, 0, 0.07, 0.3), tone('sine', 1760, 1320, 0.02, 0.1, 0.14), tone('sine', 520, 300, 0.05, 0.08, 0.2)],
+  // 정화: 반짝 상승 차임 4음(E♭ 장조 분산화음) + 하트 팝. 가장 예쁘게
+  purify: [
+    tone('sine', 622, 622, 0, 0.13, 0.28),
+    tone('sine', 1245, 1245, 0, 0.1, 0.07),
+    tone('sine', 784, 784, 0.06, 0.13, 0.28),
+    tone('sine', 1568, 1568, 0.06, 0.1, 0.07),
+    tone('sine', 932, 932, 0.12, 0.13, 0.28),
+    tone('sine', 1865, 1865, 0.12, 0.1, 0.07),
+    tone('sine', 1245, 1245, 0.18, 0.2, 0.3, 0.3),
+    tone('sine', 2489, 2489, 0.18, 0.12, 0.08),
+    tone('sine', 600, 1300, 0.25, 0.1, 0.22),
+  ],
+  // 파도 시작 경고: 낮은 E♭ 에서 반음 위 E 로 부딪히는 긴장
+  waveStart: [
+    tone('triangle', 156, 156, 0, 0.2, 0.34, 0.2),
+    tone('sine', 311, 311, 0, 0.2, 0.1),
+    tone('triangle', 165, 165, 0.16, 0.22, 0.34, 0.2),
+    tone('sine', 330, 330, 0.16, 0.22, 0.1),
+  ],
+  // 플레이어 아야: 짧은 하강 삑삑
+  playerHurt: [tone('triangle', 720, 460, 0, 0.09, 0.28), tone('triangle', 540, 270, 0.09, 0.13, 0.28), tone('square', 360, 200, 0.09, 0.1, 0.06)],
+  // 기절: 빙글빙글 하강 글리산도 + 작은 벨
+  faint: [
+    tone('triangle', 900, 200, 0, 0.3, 0.26),
+    tone('sine', 1976, 1976, 0.2, 0.12, 0.14),
+    tone('sine', 2637, 2637, 0.26, 0.12, 0.12),
+  ],
+  // 필살 탑승: 휘익 상승 스윕 + 반짝
+  powerUp: [
+    tone('triangle', 300, 1800, 0, 0.26, 0.26),
+    tone('sine', 600, 3600, 0, 0.26, 0.08),
+    tone('sine', 2093, 2093, 0.2, 0.1, 0.14),
+    tone('sine', 2637, 2637, 0.25, 0.1, 0.14),
+    tone('sine', 3136, 3136, 0.29, 0.09, 0.14),
+  ],
+  // 거대 곰 인형 으르렁: 낮고 두꺼운 톱니(둥글게 깎음) + 서브 + 울림
+  bossRoar: [
+    softTone('sawtooth', 92, 56, 0, 0.38, 0.3, 480, 0.55),
+    softTone('sawtooth', 95, 58, 0, 0.38, 0.26, 480, 0.55),
+    tone('sine', 62, 40, 0, 0.38, 0.4),
+    noise('lowpass', 420, 140, 0, 0.3, 0.22, 1),
+  ],
+  // 새벽 팡파르: 퍼레이드보다 맑은 사인·삼각 상승 아르페지오 + 종소리
+  dawn: [
+    tone('triangle', 622, 622, 0, 0.14, 0.26),
+    tone('triangle', 784, 784, 0.07, 0.14, 0.26),
+    tone('triangle', 932, 932, 0.14, 0.14, 0.26),
+    tone('sine', 1245, 1245, 0.2, 0.18, 0.32, 0.3),
+    tone('sine', 3322, 3322, 0.2, 0.1, 0.06),
+    tone('sine', 2489, 2489, 0.2, 0.18, 0.1),
+  ],
 };

@@ -1,12 +1,11 @@
-// 모바일 터치 조작: 왼쪽 가상 조이스틱 + 오른쪽 동작 버튼.
+// 모바일 터치 조작: 화면에 버튼 없이 손가락만으로(꾹=이동, 톡=타기/점프, 다른 손가락 꾹=사격, 두 번 탭=대시).
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
-import { BALANCE, MATH } from '../config/balance';
 import { noIntent, type Intent } from '../systems/intent';
-import { bindDrag, createButton } from './Button';
+import { bindTouchGestures } from './Button';
 
 export interface TouchPad {
   /** 이번 프레임의 의도(엣지 입력은 읽은 뒤 비운다) */
-  read(): Intent;
+  read(nowMs: number): Intent;
 }
 
 /** 손가락(거친 포인터) 기기인지 — 터치 패드를 띄울지 결정한다.
@@ -33,114 +32,22 @@ export function mergeIntent(a: Intent, b: Intent | null): Intent {
     accept: a.accept || b.accept,
     decline: a.decline || b.decline,
     overview: a.overview || b.overview,
+    zombie: a.zombie || b.zombie,
+    dash: Boolean(a.dash || b.dash),
+    jump: Boolean(a.jump || b.jump),
+    fire: Boolean(a.fire || b.fire),
   };
 }
 
-export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
-  const t = BALANCE.touch;
-  const pad = document.createElement('div');
-  pad.id = 'pad';
-
-  const stick = document.createElement('div');
-  stick.id = 'stick';
-  const knob = document.createElement('div');
-  knob.className = 'knob';
-  stick.appendChild(knob);
-  pad.appendChild(stick);
-
-  const actions = document.createElement('div');
-  actions.className = 'pad-actions';
-  pad.appendChild(actions);
-  root.appendChild(pad);
-
-  let moveX = 0;
-  let moveY = 0;
-  let rotate = 0;
-  let interact = false;
-  let skipTime = false;
-  let overview = false;
-  let invite = false;
-  let accept = false;
-  let decline = false;
-
-  const setKnob = (dx: number, dy: number): void => {
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  };
-
-  const moveStick = (e: PointerEvent): void => {
-    const r = stick.getBoundingClientRect();
-    const cx = r.left + r.width * MATH.half;
-    const cy = r.top + r.height * MATH.half;
-    const max = r.width * MATH.half * t.knobFrac;
-    let dx = e.clientX - cx;
-    let dy = e.clientY - cy;
-    const len = Math.hypot(dx, dy);
-    if (len > max && len > 0) {
-      dx = (dx / len) * max;
-      dy = (dy / len) * max;
-    }
-    setKnob(dx, dy);
-    const nx = dx / max;
-    const ny = dy / max;
-    const mag = Math.hypot(nx, ny);
-    if (mag <= t.deadZone) {
-      moveX = 0;
-      moveY = 0;
-      return;
-    }
-    // 데드존을 뺀 나머지를 0..1 로 다시 편다
-    const k = (mag - t.deadZone) / (1 - t.deadZone) / mag;
-    moveX = nx * k;
-    moveY = ny * k;
-  };
-
-  bindDrag(stick, {
-    onMove: (e: PointerEvent): void => moveStick(e),
-    onEnd: (): void => {
-      moveX = 0;
-      moveY = 0;
-      setKnob(0, 0);
-    },
-  });
-
-  const hold = (dir: number): { onHold: (held: boolean) => void } => ({
-    onHold: (held: boolean): void => {
-      if (held) rotate = dir;
-      else if (rotate === dir) rotate = 0;
-    },
-  });
-
-  createButton(actions, '타기', { onTap: () => (interact = true) });
-  createButton(actions, '↺', hold(-1), 'small');
-  createButton(actions, '↻', hold(1), 'small');
-  createButton(actions, '시간', { onTap: () => (skipTime = true) });
-  createButton(actions, '전체', { onTap: () => (overview = true) });
-  createButton(actions, '같이', { onTap: () => (invite = true) });
-  createButton(actions, '대화', { onTap: () => openChat() });
-  createButton(actions, '수락', { onTap: () => (accept = true) }, 'small');
-  createButton(actions, '거절', { onTap: () => (decline = true) }, 'small');
-
+/** 버튼 없는 터치 조작(ui/Button.ts 의 bindTouchGestures 가 손가락을 읽는다) */
+export function createTouch(root: HTMLElement): TouchPad {
+  const canvas = root.querySelector('#game');
+  if (!(canvas instanceof HTMLElement)) throw new Error('#game 캔버스 없음');
+  const g = bindTouchGestures(canvas);
   return {
-    read(): Intent {
-      const out: Intent = {
-        ...noIntent(),
-        moveX,
-        moveY,
-        rotate,
-        interact,
-        skipTime,
-        invite,
-        accept,
-        decline,
-        overview,
-      };
-      interact = false;
-      skipTime = false;
-      invite = false;
-      accept = false;
-      decline = false;
-      overview = false;
-      return out;
+    read(nowMs: number): Intent {
+      const m = g.move(nowMs);
+      return { ...noIntent(), moveX: m.x, moveY: m.y, interact: g.takeTap(), dash: g.takeDash(), fire: g.fire(nowMs) };
     },
   };
 }
