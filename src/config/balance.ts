@@ -337,6 +337,8 @@ export const BALANCE = {
     knobFrac: 0.62,
     /** 버튼 연타 잠금(ms) */
     tapLockMs: 140,
+    /** 버튼을 누를 때 진동(ms) */
+    hapticMs: 12,
   },
 
   // ── 온라인(같은 방에 모인 다른 플레이어) ──────────────

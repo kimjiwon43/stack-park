@@ -87,6 +87,12 @@ export function createButton(parent: HTMLElement, label: string, opts: ButtonOpt
     down = true;
     el.classList.add('on');
     opts.onHold?.(true);
+    // 손맛: 손가락이 닿는 순간 바로 반응(떼기를 기다리지 않는다) + 짧은 진동
+    if (opts.onTap && e.timeStamp - lastTap >= BALANCE.touch.tapLockMs) {
+      lastTap = e.timeStamp;
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(BALANCE.touch.hapticMs);
+      opts.onTap();
+    }
   };
   const release = (e: PointerEvent): void => {
     if (!down) return;
@@ -94,11 +100,6 @@ export function createButton(parent: HTMLElement, label: string, opts: ButtonOpt
     down = false;
     el.classList.remove('on');
     opts.onHold?.(false);
-    if (!opts.onTap) return;
-    // 연타 잠금: 같은 손가락이 아주 빠르게 두 번 눌러도 한 번만 처리
-    if (e.timeStamp - lastTap < BALANCE.touch.tapLockMs) return;
-    lastTap = e.timeStamp;
-    opts.onTap();
   };
 
   el.addEventListener('pointerdown', press);
