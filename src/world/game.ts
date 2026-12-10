@@ -218,6 +218,8 @@ export interface Game {
   paradeSeen: Set<number>;
   /** F: 공원 전체 보기(퍼레이드 관람) */
   overview: boolean;
+  /** 시작 화면 연출: 0이면 꺼짐, 양수면 저녁 퍼레이드를 이 배율로 비춘다 */
+  titleZoom: number;
   confettiT: number;
   noteT: number;
   /** 공연 중 별 입자 타이머 */
@@ -321,6 +323,7 @@ export function createGame(): Game {
     nearest: null,
     paradeSeen: new Set<number>(),
     overview: false,
+    titleZoom: 0,
     confettiT: 0,
     noteT: 0,
     showPopT: 0,
@@ -1422,6 +1425,20 @@ function ferrisGeom(): { hub: number; rad: number } {
 const ferrisBottomLift = (): number => Math.max(0, ferrisGeom().hub - ferrisGeom().rad - (BALANCE.rides.ferris as WheelRide).cabinDrop);
 const ferrisSpan = (): number => Math.max(1, ferrisGeom().rad * MATH.two);
 
+/** 시작 화면 연출을 켠다(저녁으로 바꾸고 퍼레이드를 바로 출발시킨다) / 끈다(낮으로 되돌리고 퍼레이드·불꽃을 치운다) */
+export function beginTitleScene(g: Game, zoom: number): void {
+  g.titleZoom = zoom;
+  pickPhase(g, 'night');
+}
+export function endTitleScene(g: Game): void {
+  g.titleZoom = 0;
+  pickPhase(g, 'day');
+  g.parade = createParade(PARK.paradePath);
+  g.paradeMembers = [];
+  g.fireworks = createFireworks();
+  g.zombie.flow.enabled = true;
+}
+
 /** 시간대를 직접 고른다(소동이 없을 때만). 저녁은 좀비 없이, 낮·노을은 평소대로 */
 function pickPhase(g: Game, target: Phase): void {
   for (let i = 0; i < Object.keys(NEXT_PHASE).length && g.cycle.phase !== target; i++) g.events.push({ type: 'phase', phase: skipPhase(g.cycle) });
@@ -1581,6 +1598,16 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   }
   // 필살 탑승(폭격·충격파): 줌아웃해서 넓게 보여 준다
   if (g.zombie.ult.active) zoom *= BALANCE.zombie.ult.effects[g.zombie.ult.effect].zoom;
+  if (g.titleZoom > 0) {
+    // 시작 화면: 퍼레이드 앞쪽 멤버들의 가운데를 가까이서 비춘다
+    const front = g.paradeMembers.slice(0, BALANCE.camera.titleMembers);
+    const n = Math.max(1, front.length);
+    fx = front.length ? front.reduce((s, m) => s + m.x, 0) / n : BALANCE.camera.titleX;
+    fy = front.length ? front.reduce((s, m) => s + m.y, 0) / n : BALANCE.camera.titleY;
+    zoom = g.titleZoom;
+    spin = 0;
+    if (g.parade.state === 'idle' && g.parade.waitSec > BALANCE.camera.titleWaitSec) g.parade.waitSec = BALANCE.camera.titleWaitSec;
+  }
   if (g.overview) {
     // 퍼레이드가 돌고 있으면 선두를, 아니면 공원 한가운데를 내려다본다
     const lead = g.paradeMembers[0];

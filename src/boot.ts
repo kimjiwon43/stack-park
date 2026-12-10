@@ -9,10 +9,12 @@ import { createChat } from './ui/chat';
 import { bindHold } from './ui/Button';
 import { createTimeSelect } from './ui/timeSelect';
 import { createHud } from './ui/hud';
+import { noIntent } from './systems/intent';
 import { createInput } from './ui/input';
+import { createTitle, parseTitleStyle } from './ui/title';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import type { Phase } from './systems/dayCycle';
-import { createGame, drainEvents, updateGame, type GameEvent } from './world/game';
+import { beginTitleScene, createGame, drainEvents, endTitleScene, updateGame, type GameEvent } from './world/game';
 import { connectOnline } from './net/online';
 
 export function boot(): void {
@@ -62,6 +64,15 @@ export function boot(): void {
   // 모바일 더블탭·핀치로 페이지가 확대되어 돌아오지 않는 문제 방지
   for (const ev of ['gesturestart', 'dblclick'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
+  // 시작 화면: 「시작하기」를 누르기 전에는 시간·입력이 멈춘다(?shot= 캡처에서는 건너뜀)
+  const search = new URLSearchParams(window.location.search);
+  const titleStyle = parseTitleStyle(search.get('title'));
+  const title = shotPhase || search.has('notitle') ? null : createTitle(app, titleStyle, touch !== null, () => {
+        audio.unlock();
+        endTitleScene(game);
+      });
+  if (title) beginTitleScene(game, BALANCE.title.zoom[titleStyle]);
+
   let paused = document.hidden;
   let last = -1;
   let lastThreat = game.threat;
@@ -92,7 +103,10 @@ export function boot(): void {
     const merged = mergeIntent(input.read(), touchIntent);
     const picked = timeSel.take() ?? shotPhase;
     shotPhase = undefined;
-    const raw = picked ? { ...merged, phase: picked } : merged;
+    const titleOpen = title?.isOpen() ?? false;
+    if (titleOpen) game.introT = 0;
+    const live = titleOpen ? noIntent() : merged;
+    const raw = picked ? { ...live, phase: picked } : live;
     timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     net.update(dtSec);

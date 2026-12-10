@@ -330,6 +330,11 @@ export const BALANCE = {
   hud: { petBannerMs: 1800 },
 
   // ── 모바일 터치 조작 ─────────────────────────────
+  /** 시작 화면 시안별 퍼레이드 확대 배율 */
+  title: {
+    zoom: { a: 1.05, b: 1.35, c: 1.9 },
+  },
+
   touch: {
     /** 조이스틱 데드존(0..1) */
     deadZone: 0.22,
@@ -455,6 +460,11 @@ export const BALANCE = {
     introX: 500,
     introY: 530,
     introSec: 5,
+    /** 시작 화면 퍼레이드 연출: 비출 앞쪽 멤버 수, 멤버가 없을 때 중심, 출발 대기(초) */
+    titleMembers: 3,
+    titleX: 500,
+    titleY: 880,
+    titleWaitSec: 0.3,
     /** 놀이기구에 탔을 때 더 가까이 당기는 배율 */
     rideZoomGain: 1.35,
   },
