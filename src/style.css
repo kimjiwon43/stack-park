@@ -194,10 +194,11 @@ body.touch #chatInput { font-size: 16px; }
 #zcombo.fever { background: linear-gradient(90deg, var(--ui-pink), var(--ui-cyan)); color: var(--ui-shade); }
 #zcombo[hidden] { display: none; }
 #zstart {
-  position: absolute; top: 14px; right: 16px; padding: 7px 14px; border-radius: 999px; border: 2px solid var(--ui-cyan);
+  position: absolute; top: 100px; left: 12px; padding: 7px 14px; border-radius: 999px; border: 2px solid var(--ui-cyan);
   background: color-mix(in srgb, var(--ui-shade) 76%, var(--ui-pink)); color: var(--ui-text); font: inherit; font-size: 13px; font-weight: 900; font-style: normal;
   cursor: pointer; box-shadow: 0 2px 0 var(--ui-shade); pointer-events: auto; transition: transform 0.1s ease;
 }
+body.touch #zstart { top: 100px; left: 8px; }
 #zstart:hover { transform: translateY(-1px); }
 #zstart:active { transform: translateY(1px); }
 #zstart[hidden] { display: none; }
