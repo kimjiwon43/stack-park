@@ -65,6 +65,16 @@ export function boot(): void {
   let paused = document.hidden;
   let last = -1;
   let lastThreat = game.threat;
+  // 원스토어 앱이 보내는 일시정지/재개(index.html 의 H5 SDK 연결)
+  window.addEventListener('os-pause', () => {
+    paused = true;
+    audio.setPaused(true);
+  });
+  window.addEventListener('os-resume', () => {
+    paused = document.hidden;
+    audio.setPaused(paused);
+    last = -1;
+  });
   document.addEventListener('visibilitychange', () => {
     paused = document.hidden;
     audio.setPaused(paused);
