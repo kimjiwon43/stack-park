@@ -304,10 +304,10 @@ body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title
 
 /* 세로 화면(폰): 위쪽 HUD 를 한 줄씩 아래로 쌓아 서로 겹치지 않게 한다 — 시계 / 시간대 / 한밤의 소동(또는 소동 HUD) / 그 아래 알림 */
 @media (orientation: portrait) {
-  body.touch #zhud { top: calc(var(--safe-top) + 100px); width: min(340px, 94vw); }
-  body.touch #zcombo { top: calc(var(--safe-top) + 212px); }
+  body.touch #zhud { top: calc(var(--safe-top) + 146px); width: min(340px, 94vw); }
+  body.touch #zcombo { top: calc(var(--safe-top) + 258px); }
   body.touch #banner { top: calc(var(--safe-top) + 150px); }
-  body.touch #banner.zombie { top: calc(var(--safe-top) + 218px); }
+  body.touch #banner.zombie { top: calc(var(--safe-top) + 264px); }
   body.touch #online, body.touch #feed { top: calc(var(--safe-top) + 150px); }
   body.touch #invite { top: calc(var(--safe-top) + 150px); }
   body.touch #queue { top: calc(var(--safe-top) + 196px); }

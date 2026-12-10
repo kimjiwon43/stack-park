@@ -74,9 +74,14 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
   const combo = div('zcombo');
   combo.hidden = true;
   let latestGame: Game | null = null;
+  // 한밤의 소동 버튼: 꺼져 있으면 시작, 켜져 있으면 게이지 패널을 숨기거나 다시 보여 준다(화면을 덜 가리게)
+  let gaugeHidden = false;
   const startBtn = createButton(app, '🧟 한밤의 소동', {
     onTap: () => {
-      if (latestGame) startZombieNow(latestGame);
+      if (latestGame) {
+        if (latestGame.zombie.flow.mode === 'off') startZombieNow(latestGame);
+        else gaugeHidden = !gaugeHidden;
+      }
       startBtn.el.blur();
     },
   });
@@ -176,8 +181,10 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       const z = g.zombie;
       const mode = z.flow.mode;
       const on = mode !== 'off';
-      hud.hidden = !on;
-      startBtn.setHidden(on || g.netOn);
+      if (!on) gaugeHidden = false;
+      hud.hidden = !on || gaugeHidden;
+      startBtn.setHidden(g.netOn);
+      startBtn.setLabel(!on ? '🧟 한밤의 소동' : gaugeHidden ? '🧟 게이지 보기' : '🧟 게이지 숨기기');
       hint.hidden = !on || mode === 'dawn';
       document.body.classList.toggle('zmode', on); // 소동 중에는 기본 조작 힌트를 숨겨 겹치지 않게
       flash.style.opacity = on && z.fighter.hurtFlashT > 0 ? String(Math.min(1, z.fighter.hurtFlashT / Z.player.hurtFlashSec) * Z.fx.flashMax) : '0';
