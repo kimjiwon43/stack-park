@@ -1,5 +1,6 @@
 /* 토스 미니앱: 뒤로가기/닫기 시 종료 확인 모달 */
 (function () {
+  document.body.classList.add('toss');
   const ov = document.createElement('div');
   ov.id = 'tossExit';
   ov.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(40,30,40,.55);font-family:inherit';
