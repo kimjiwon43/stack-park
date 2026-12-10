@@ -8,8 +8,8 @@ export interface TitleScreen {
 }
 
 export const TITLE_TEXT = {
-  name: '스택 파크',
-  sub: '낮부터 밤까지, 놀이공원 산책',
+  name: '놀이공원',
+  sub: '산책도 좋고, 한밤엔 좀비 게임도!',
   start: '시작하기',
   hintTouch: '조이스틱으로 걷고 「타기」로 놀이기구를 타요',
   hintKey: 'WASD 걷기 · Space 타기/받기',
