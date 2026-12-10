@@ -281,7 +281,7 @@ body.shot #hint, body.shot #tsel, body.shot #zstart, body.shot #prompt { display
 body.shot #game { filter: saturate(1.45) contrast(1.1) brightness(1.12); }
 body.shot #hud, body.shot #clock, body.shot .clock { display: none; }
 
-/* 시작 화면(ui/title.ts). 모양은 #title[data-style] a|b|c. 뒤에서는 실제 저녁 퍼레이드가 움직인다 */
+/* 시작 화면(ui/title.ts). 뒤에서는 실제 저녁 퍼레이드가 움직인다 */
 #title { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center;
   padding: calc(6vh + env(safe-area-inset-top)) 16px calc(7vh + env(safe-area-inset-bottom)); transition: opacity 0.5s; pointer-events: none; }
 #title.leaving { opacity: 0; }
@@ -294,16 +294,6 @@ body.shot #hud, body.shot #clock, body.shot .clock { display: none; }
 @keyframes title-pulse { 50% { transform: scale(1.07); } }
 body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title-open #zstart, body.title-open #pad, body.title-open #banner, body.title-open #names, body.title-open #say { visibility: hidden; }
 
-/* A: 저녁 퍼레이드 — 가장자리를 어둡게 눌러 가운데 퍼레이드가 빛나고, 로고는 위에 */
-#title[data-style='a'] { background: radial-gradient(ellipse at 50% 55%, transparent 35%, color-mix(in srgb, var(--ui-shade) 78%, transparent) 100%); }
-#title[data-style='a'] .title-name { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--ui-pink) 80%, transparent)); }
-
-/* B: 검은 배경 + 가로 띠 — 퍼레이드가 어둠 속 한 줄기 빛 안에서만 지나간다 */
-body[data-title='b'] #game { -webkit-mask-image: linear-gradient(180deg, transparent 18%, #000 38%, #000 62%, transparent 82%); mask-image: linear-gradient(180deg, transparent 18%, #000 38%, #000 62%, transparent 82%); }
-#title[data-style='b'] { justify-content: space-between; }
-#title[data-style='b'] .title-name { font-size: clamp(36px, 7vw, 64px); }
-
-/* C: 영화 같은 클로즈업 — 위아래 검은 띠, 로고는 아래쪽 */
-body[data-title='c'] #game { -webkit-mask-image: linear-gradient(180deg, transparent 8%, #000 14%, #000 86%, transparent 92%); mask-image: linear-gradient(180deg, transparent 8%, #000 14%, #000 86%, transparent 92%); }
-#title[data-style='c'] { justify-content: flex-end; gap: 14px; }
-#title[data-style='c'] .title-name { font-size: clamp(40px, 8vw, 72px); }
+/* 저녁 퍼레이드 — 가장자리를 어둡게 눌러 가운데 퍼레이드가 빛나고, 로고는 위에 */
+#title { background: radial-gradient(ellipse at 50% 55%, transparent 35%, color-mix(in srgb, var(--ui-shade) 78%, transparent) 100%); }
+#title .title-name { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--ui-pink) 80%, transparent)); }

@@ -1,8 +1,6 @@
 // 시작 화면: 공원 위에 제목과 「시작하기」를 얹는다. 시작을 누르기 전에는 게임 시간·입력이 멈춘다.
-// 모양은 body[data-title] 값(a|b|c)으로 바뀐다(style.css). 탭·클릭은 Button.ts 만 받는다(G-11).
+// 뒤에서는 실제 저녁 퍼레이드가 움직인다(game.beginTitleScene). 탭·클릭은 Button.ts 만 받는다(G-11).
 import { createButton } from './Button';
-
-export type TitleStyle = 'a' | 'b' | 'c';
 
 export interface TitleScreen {
   /** 시작 화면이 떠 있는 동안 true */
@@ -18,18 +16,12 @@ export const TITLE_TEXT = {
   loading: '공원 문을 여는 중…',
 } as const;
 
-export function parseTitleStyle(value: string | null): TitleStyle {
-  return value === 'b' || value === 'c' ? value : 'a';
-}
-
 /** onStart 는 시작 버튼(또는 Enter/Space)을 눌렀을 때 한 번 불린다 */
-export function createTitle(root: HTMLElement, style: TitleStyle, touch: boolean, onStart: () => void): TitleScreen {
+export function createTitle(root: HTMLElement, touch: boolean, onStart: () => void): TitleScreen {
   let open = true;
-  document.body.dataset.title = style;
   document.body.classList.add('title-open');
   const el = document.createElement('div');
   el.id = 'title';
-  el.dataset.style = style;
 
   const sign = document.createElement('div');
   sign.className = 'title-sign';
@@ -54,7 +46,6 @@ export function createTitle(root: HTMLElement, style: TitleStyle, touch: boolean
     el.classList.add('leaving');
     window.removeEventListener('keydown', onKey);
     document.body.classList.remove('title-open');
-    delete document.body.dataset.title;
     onStart();
   };
   const btn = createButton(bottom, TITLE_TEXT.start, { onTap: go });

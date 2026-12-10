@@ -11,7 +11,7 @@ import { createTimeSelect } from './ui/timeSelect';
 import { createHud } from './ui/hud';
 import { noIntent } from './systems/intent';
 import { createInput } from './ui/input';
-import { createTitle, parseTitleStyle } from './ui/title';
+import { createTitle } from './ui/title';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import type { Phase } from './systems/dayCycle';
 import { beginTitleScene, createGame, drainEvents, endTitleScene, updateGame, type GameEvent } from './world/game';
@@ -66,12 +66,11 @@ export function boot(): void {
 
   // 시작 화면: 「시작하기」를 누르기 전에는 시간·입력이 멈춘다(?shot= 캡처에서는 건너뜀)
   const search = new URLSearchParams(window.location.search);
-  const titleStyle = parseTitleStyle(search.get('title'));
-  const title = shotPhase || search.has('notitle') ? null : createTitle(app, titleStyle, touch !== null, () => {
+  const title = shotPhase || search.has('notitle') ? null : createTitle(app, touch !== null, () => {
         audio.unlock();
         endTitleScene(game);
       });
-  if (title) beginTitleScene(game, BALANCE.title.zoom[titleStyle]);
+  if (title) beginTitleScene(game, BALANCE.title.zoom);
 
   let paused = document.hidden;
   let last = -1;

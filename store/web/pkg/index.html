@@ -4,8 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>스택 파크</title>
-    <script type="module" crossorigin src="./assets/index-3AunXvYI.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DCthII7t.css">
+    <script>
+      /* 원스토어 H5 Game SDK v1.2.0 — 원스토어 앱 안에서만 동작. 불러오지 못해도 게임에는 영향이 없다(동적 import + catch) */
+      import(/* @vite-ignore */ 'https://h5sdk.onestore.net/lib/v1.2.0/onestore-h5-sdk.min.js').then(function (m) {
+        var sdk = m.createSDK();
+        sdk.on('pause', function (e) { dispatchEvent(new CustomEvent('os-pause', { detail: e || {} })); });
+        sdk.on('resume', function (e) { dispatchEvent(new CustomEvent('os-resume', { detail: e || {} })); });
+        sdk.on('exit', function () { dispatchEvent(new CustomEvent('os-exit')); });
+        return sdk.initializeAsync().then(function (info) { if (info.err) return; sdk.setLoadingProgress(100); return sdk.startGameAsync(); });
+      }).catch(function () {});
+    </script>
+    <script type="module" crossorigin src="./assets/index-4GKCDFWa.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-KkiTwENL.css">
   </head>
   <body>
     <div id="app">
