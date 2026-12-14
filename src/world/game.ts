@@ -2,6 +2,7 @@
 import { queueSlot, rideSeats } from '../systems/queue';
 import { BALANCE, FOOD_SPOTS, LAYOUT,
   RIDE_LABEL,
+  RIDE_SEAT_LAYOUT,
   ZOO,
   MATH,
   RIDE_MOTION,
@@ -29,6 +30,7 @@ import { createLight, stepLight, targetLight, type Light } from '../systems/ligh
 import { approachAngle, clamp, facingYaw, lerp, screenToWorld, wrapAngle } from '../systems/mathx';
 import { createParade, paradeLabel, paradeMembers, paradeShowing, tickParade, type Parade, type ParadeMember } from '../systems/parade';
 import { tickRemotes, type RemotePlayer } from '../systems/online';
+import { altIndex, createTrail, planBoarding, recordTrail, resetTrail, ringSlot, rowCell, trailPoint, waitSpot, type Pt2, type Trail } from '../systems/party';
 import { createParticles, pop, spawn, tickParticles, type ParticlePool, type PopId } from '../systems/particles';
 import { createFireworks, queueFinale, tickFireworks, type FireworkShow } from '../systems/fireworks';
 import { createRng, type Rng } from '../systems/rng';
@@ -63,6 +65,9 @@ export type GameEvent =
   | { readonly type: 'netInvite'; readonly to: string; readonly rideId: string; readonly rideName: string }
   | { readonly type: 'netAccept'; readonly to: string; readonly rideId: string }
   | { readonly type: 'netDecline'; readonly to: string }
+  /** 같이 타기 모집: 동행이 늘었다(count=현재 동행 수) / 탑승 결과(boarded=탄 동행 수, waiting=자리가 없어 남은 동행 수) */
+  | { readonly type: 'partyJoin'; readonly count: number }
+  | { readonly type: 'partyBoard'; readonly boarded: number; readonly waiting: number }
   | { readonly type: 'notice'; readonly text: string }
   /** 한밤의 소동(ZOMBIE.md) — 이벤트만 내보낸다. 오디오는 audioLink 가 연결 */
   | ZombieEvent;
@@ -190,11 +195,26 @@ export interface Meal {
   readonly lift: number;
 }
 
-/** NPC 동행 친구(같이 놀이기구 타자고 물어봐서 데리고 다니는 방문객) */
+/** 동행의 상태: 대열로 따라온다 · 놀이기구 좌석에 앉아 있다 · 정원이 차서 놀이기구 옆에서 기다린다 */
+export type BuddyStatus = 'follow' | 'seated' | 'waiting';
+
+/** NPC 동행(같이 놀이기구 타자고 물어봐서 데리고 다니는 방문객). 모집 순서대로 party 에 쌓인다 */
 export interface BuddyState {
   visitorId: number;
   say: string;
   sayT: number;
+  /** 마지막으로 말한 시각(게임 시간). HUD 는 가장 최근에 말한 사람의 말풍선만 보여 준다 */
+  saidAt: number;
+  status: BuddyStatus;
+  /** 앉은 좌석 번호(0 = 나, 동행은 1부터 서로 다르게). 앉아 있지 않으면 -1 */
+  seat: number;
+  /** 앉아 있는 동안의 높이(렌더가 읽는다) */
+  lift: number;
+  /** 승차 보간 시작점 */
+  fromX: number;
+  fromY: number;
+  /** 못 탔을 때 대기 순번 */
+  waitSlot: number;
 }
 
 export interface Game {
@@ -252,8 +272,12 @@ export interface Game {
   say: { text: string; t: number } | null;
   /** NPC 방문객이 내 대화에 대답하는 말풍선 */
   npcSay: { visitorId: number; text: string; t: number } | null;
-  /** NPC 동행 친구(없으면 null) */
-  buddy: BuddyState | null;
+  /** NPC 동행 파티(모집 순서). 모집 인원 상한은 없다 */
+  party: BuddyState[];
+  /** 동행이 따라오는 내가 지나온 길 */
+  trail: Trail;
+  /** 못 탄 동행이 번갈아 말하는 타이머·순번 */
+  partyWait: { t: number; i: number };
   /** 들고 있는 동물 먹이 수 */
   feed: number;
   /** 화면(안쪽 캔버스) 크기. 불꽃이 화면 공간이라 렌더가 알려 준다 */
@@ -338,7 +362,9 @@ export function createGame(): Game {
     inviteOut: null,
     say: null,
     npcSay: null,
-    buddy: null,
+    party: [],
+    trail: createTrail(),
+    partyWait: { t: 0, i: 0 },
     feed: 0,
     meal: null,
     eatenToday: [],
@@ -392,23 +418,24 @@ interface Seat {
   ey: number;
 }
 
-/** 놀이기구 탑승자의 자세(위치·높이·방향)와 하차 지점 */
-function rideSeat(g: Game, ride: RideState): Seat {
-  const m = g.mode;
+/** 좌석 번호 → 놀이기구 위 자세(위치·높이·방향)와 하차 지점. 0 번은 나, 동행은 1 번부터 */
+function seatAt(g: Game, ride: RideState, slot: number, riding: boolean, rideT: number): Seat {
   const p = g.player;
-  if (m.kind !== 'riding') return { x: p.x, y: p.y, lift: p.lift, yaw: p.yaw, ex: p.x, ey: p.y };
   const cfg = cfgOf(ride);
-  const riding = m.phase === 'riding';
+  const lay = RIDE_SEAT_LAYOUT[ride.kind];
   const exitR = ride.r + cfg.exitPad;
 
   if (cfg.motion === 'spin') {
-    const a = ride.yaw + p.seatRel;
-    const bob = riding ? Math.sin(m.rideT * cfg.bobRate) * cfg.bobAmp : 0;
-    const pulse = riding ? Math.max(0, Math.sin(m.rideT * cfg.bobRate * MATH.half)) * cfg.liftPulse : 0;
+    const rs = ringSlot(slot, cfg.seatRadius, lay.kind === 'ring' ? lay.spacing : cfg.seatRadius, lay.kind === 'ring' ? lay.layerGap : 0);
+    const a = ride.yaw + p.seatRel + rs.angle;
+    // 이웃 좌석은 위아래가 엇갈려 출렁인다
+    const phase = Math.abs(rs.step) % MATH.two === 1 ? MATH.pi : 0;
+    const bob = riding ? Math.sin(rideT * cfg.bobRate + phase) * cfg.bobAmp : 0;
+    const pulse = riding ? Math.max(0, Math.sin(rideT * cfg.bobRate * MATH.half + phase)) * cfg.liftPulse : 0;
     const yaw = ride.kind === 'teacups' ? a + p.spin : a;
     return {
-      x: ride.x + Math.cos(a) * cfg.seatRadius,
-      y: ride.y + Math.sin(a) * cfg.seatRadius,
+      x: ride.x + Math.cos(a) * rs.radius,
+      y: ride.y + Math.sin(a) * rs.radius,
       lift: cfg.seatLift + bob + pulse,
       yaw,
       ex: ride.x + Math.cos(a) * exitR,
@@ -420,38 +447,46 @@ function rideSeat(g: Game, ride: RideState): Seat {
     const def = MODELS.ferrisWheel.frames[0];
     const hub = (def?.h ?? 0) * cfg.hubFrac;
     const rad = (def?.w ?? 0) * cfg.radiusFrac;
-    const prog = Math.min(1, m.rideT / cfg.rideSec);
-    const theta = cfg.startAngle + MATH.tau * cfg.revolutions * prog;
+    const prog = Math.min(1, rideT / cfg.rideSec);
+    // 칸마다 한 명씩: 바퀴 둘레에 균등하게 떨어져 앉는다
+    const theta = cfg.startAngle + MATH.tau * cfg.revolutions * prog + (altIndex(slot) * MATH.tau) / rideSeats(ride.kind);
     const off = Math.cos(theta) * rad;
     const cs = Math.cos(ride.yaw);
     const sn = Math.sin(ride.yaw);
     const lift = Math.max(0, hub + Math.sin(theta) * rad - cfg.cabinDrop);
     const exitD = (def?.d ?? 0) * MATH.half + cfg.exitPad;
-    return { x: ride.x + cs * off, y: ride.y + sn * off, lift, yaw: ride.yaw, ex: ride.x - sn * exitD, ey: ride.y + cs * exitD };
+    const spread = altIndex(slot) * (lay.kind === 'cabins' ? lay.exitGap : 0);
+    return { x: ride.x + cs * off, y: ride.y + sn * off, lift, yaw: ride.yaw, ex: ride.x - sn * exitD + cs * spread, ey: ride.y + cs * exitD + sn * spread };
   }
 
   if (cfg.motion === 'pendulum') {
-    const th = pendulumAngle(cfg, m.rideT);
-    const sway = Math.sin(th) * cfg.hangLen;
+    const rows = lay.kind === 'rows' ? lay : null;
+    const cell = rowCell(slot, rideSeats(ride.kind), 1, rows?.cols ?? 1, rows?.colGap ?? 0);
+    const along = altIndex(cell.row) * (rows?.rowGap ?? 0);
+    const th = pendulumAngle(cfg, rideT);
+    const sway = Math.sin(th) * cfg.hangLen + Math.cos(th) * along;
     const dirX = Math.cos(ride.yaw);
     const dirY = Math.sin(ride.yaw);
     const side = ride.yaw + MATH.halfPi;
+    const sx = Math.cos(side);
+    const sy = Math.sin(side);
     return {
-      x: ride.x + dirX * sway,
-      y: ride.y + dirY * sway,
-      lift: cfg.pivotLift - Math.cos(th) * cfg.hangLen + cfg.seatLift,
+      x: ride.x + dirX * sway + sx * cell.lateral,
+      y: ride.y + dirY * sway + sy * cell.lateral,
+      lift: Math.max(0, cfg.pivotLift - Math.cos(th) * cfg.hangLen + cfg.seatLift + Math.sin(th) * along),
       yaw: ride.yaw,
-      ex: ride.x + Math.cos(side) * exitR,
-      ey: ride.y + Math.sin(side) * exitR,
+      ex: ride.x + sx * exitR + dirX * along,
+      ey: ride.y + sy * exitR + dirY * along,
     };
   }
 
   if (cfg.motion === 'drop') {
-    const lift = riding ? dropLift(cfg, m.rideT) : 0;
-    const a = ride.yaw + p.seatRel;
+    const rs = ringSlot(slot, cfg.seatRadius, lay.kind === 'ring' ? lay.spacing : cfg.seatRadius, lay.kind === 'ring' ? lay.layerGap : 0);
+    const lift = riding ? dropLift(cfg, rideT) : 0;
+    const a = ride.yaw + p.seatRel + rs.angle;
     return {
-      x: ride.x + Math.cos(a) * cfg.seatRadius,
-      y: ride.y + Math.sin(a) * cfg.seatRadius,
+      x: ride.x + Math.cos(a) * rs.radius,
+      y: ride.y + Math.sin(a) * rs.radius,
       lift: lift + cfg.seatLift,
       yaw: a,
       ex: ride.x + Math.cos(a) * exitR,
@@ -460,31 +495,64 @@ function rideSeat(g: Game, ride: RideState): Seat {
   }
 
   if (cfg.motion === 'track') {
+    const rows = lay.kind === 'rows' ? lay : null;
+    const cell = rowCell(slot, rideSeats(ride.kind), cfg.cars, rows?.cols ?? 1, rows?.colGap ?? 0);
     const tmp: TrackSample = { x: 0, y: 0, dx: 0, dy: 1, lift: 0 };
-    sampleTrack(PARK.tracks[cfg.track], ride.s0 + ride.tPassed, true, tmp);
+    // 차량은 car 번째(updateVehicles 와 같은 s). 차량은 딱딱한 몸체라 안에서는 차량의 방향 기준으로 앞줄부터 뒤로·옆으로 앉는다
+    const sCar = ride.s0 + ride.tPassed - cell.car * cfg.carGap;
+    const back = cell.row * (rows?.rowGap ?? 0);
+    sampleTrack(PARK.tracks[cfg.track], sCar, true, tmp);
+    const x = tmp.x - tmp.dx * back - tmp.dy * cell.lateral;
+    const y = tmp.y - tmp.dy * back + tmp.dx * cell.lateral;
+    // 높이·진행 방향만 그 줄 위치의 레일을 따라간다
+    sampleTrack(PARK.tracks[cfg.track], sCar - back, true, tmp);
     return {
-      x: tmp.x,
-      y: tmp.y,
+      x,
+      y,
       lift: tmp.lift + cfg.seatLift,
       yaw: facingYaw(tmp.dx, tmp.dy),
       // 탔던 자리가 아니라 지금 차량 옆자리로 내린다
-      ex: tmp.x - tmp.dy * cfg.exitPad,
-      ey: tmp.y + tmp.dx * cfg.exitPad,
+      ex: x - tmp.dy * cfg.exitPad,
+      ey: y + tmp.dx * cfg.exitPad,
     };
   }
 
-  // 범퍼카: 플레이어가 직접 몬다
-  const dx = p.x - ride.x;
-  const dy = p.y - ride.y;
+  // 범퍼카: 나는 직접 몰고, 동행은 각자 차를 타고 내 차 둘레를 함께 달린다
+  let x = p.x;
+  let y = p.y;
+  if (slot > 0) {
+    const cv = lay.kind === 'convoy' ? lay : null;
+    const rs = ringSlot(slot - 1, cv?.radius ?? cfg.bumpDist, cv?.spacing ?? cfg.bumpDist, cv?.layerGap ?? cfg.bumpDist);
+    // 벽 쪽에 있으면 아레나 안쪽으로, 가운데 근처면 내 뒤쪽으로 모인다
+    const wall = Math.hypot(p.x - ride.x, p.y - ride.y) > cfg.arenaR * MATH.half;
+    const base = wall ? Math.atan2(ride.y - p.y, ride.x - p.x) : p.yaw + MATH.pi;
+    x += Math.cos(base + rs.angle) * rs.radius;
+    y += Math.sin(base + rs.angle) * rs.radius;
+    const od = Math.hypot(x - ride.x, y - ride.y);
+    if (od > cfg.arenaR) {
+      x = ride.x + ((x - ride.x) / od) * cfg.arenaR;
+      y = ride.y + ((y - ride.y) / od) * cfg.arenaR;
+    }
+  }
+  const dx = x - ride.x;
+  const dy = y - ride.y;
   const d = Math.hypot(dx, dy) || 1;
   return {
-    x: p.x,
-    y: p.y,
+    x,
+    y,
     lift: 0,
     yaw: p.yaw,
     ex: ride.x + (dx / d) * (cfg.arenaR + cfg.exitPad),
     ey: ride.y + (dy / d) * (cfg.arenaR + cfg.exitPad),
   };
+}
+
+/** 내(0 번 좌석)의 자세 */
+function rideSeat(g: Game, ride: RideState): Seat {
+  const m = g.mode;
+  const p = g.player;
+  if (m.kind !== 'riding') return { x: p.x, y: p.y, lift: p.lift, yaw: p.yaw, ex: p.x, ey: p.y };
+  return seatAt(g, ride, 0, m.phase === 'riding', m.rideT);
 }
 
 /** 경기장 안 NPC 차량을 배치한다 */
@@ -737,9 +805,25 @@ const NPC_CHAT = {
   ],
 } as const;
 
+/** 가장 가까운 동행의 방문객 */
+function nearestBuddy(g: Game): Visitor | null {
+  let best: Visitor | null = null;
+  let bd = Infinity;
+  for (const b of g.party) {
+    const v = g.visitors[b.visitorId];
+    if (!v) continue;
+    const d = Math.hypot(v.x - g.player.x, v.y - g.player.y);
+    if (d < bd) {
+      bd = d;
+      best = v;
+    }
+  }
+  return best;
+}
+
 /** 플레이어가 채팅(Enter)으로 말을 걸면 가까운 NPC 캐릭터가 상황에 맞춰 랜덤 대답한다 */
 export function replyFromNearbyNpc(g: Game, userText: string): void {
-  const npc = g.buddy ? g.visitors[g.buddy.visitorId] : nearestVisitor(g, BALANCE.visitors.rideInviteReach);
+  const npc = nearestBuddy(g) ?? nearestVisitor(g, BALANCE.visitors.rideInviteReach);
   if (!npc) return;
   const t = userText.trim();
   const has = (words: readonly string[]): boolean => words.some((w) => t.includes(w));
@@ -764,12 +848,15 @@ export function replyFromNearbyNpc(g: Game, userText: string): void {
   emitPop(g, 'sparkle', PALETTE.fxStar, npc.x, npc.y, 0);
 }
 
-/** 플레이어 근처에서 가장 가까운 NPC 방문객 찾기 */
+/** 파티 안의 이 방문객(없으면 undefined) */
+export const buddyOf = (g: Game, visitorId: number): BuddyState | undefined => g.party.find((b) => b.visitorId === visitorId);
+
+/** 플레이어 근처에서 가장 가까운 NPC 방문객 찾기(이미 동행인 사람은 뺀다) */
 export function nearestVisitor(g: Game, maxDist: number): Visitor | null {
   let best: Visitor | null = null;
   let bd = maxDist;
   for (const v of g.visitors) {
-    if (g.buddy && g.buddy.visitorId === v.id) continue;
+    if (buddyOf(g, v.id)) continue;
     const d = Math.hypot(v.x - g.player.x, v.y - g.player.y);
     if (d <= bd) {
       bd = d;
@@ -780,8 +867,30 @@ export function nearestVisitor(g: Game, maxDist: number): Visitor | null {
 }
 
 const BUDDY_REPLIES = ['좋아요! 같이 타요! 🎢', '신난다! 따라갈게요! 💛', '어디로 갈까요? ✨'] as const;
+const WAIT_SAY = '자리가 없어요 😢';
 
-/** C: 놀이기구 앞(또는 NPC 근처)에서 같이 타기 물어보기 */
+/** 방문객 한 명을 파티 끝에 모집한다(상한 없음). 이미 동행이면 아무것도 하지 않는다 */
+export function recruitBuddy(g: Game, npc: Visitor, say: string): void {
+  if (buddyOf(g, npc.id)) return;
+  if (g.party.length === 0) resetTrail(g.trail, g.player.x, g.player.y);
+  g.party.push({ visitorId: npc.id, say, sayT: BALANCE.visitors.saySec, saidAt: g.timeSec, status: 'follow', seat: -1, lift: 0, fromX: npc.x, fromY: npc.y, waitSlot: 0 });
+  emitPop(g, 'heart', PALETTE.fxHeart, npc.x, npc.y, 0);
+  g.events.push({ type: 'partyJoin', count: g.party.length });
+}
+
+/** 전원 해산: 방문객은 가까운 길 위에서 다시 제 갈 길을 간다 */
+function dismissParty(g: Game): void {
+  for (const b of g.party) {
+    const v = g.visitors[b.visitorId];
+    if (!v) continue;
+    v.s = nearestS(PARK.loop, v.x, v.y);
+    v.offset = 0;
+    v.state = 'walk';
+  }
+  g.party.length = 0;
+}
+
+/** C: 근처 방문객에게 같이 타자고 물어보기(한 명씩 모집) / 놀이기구 앞에서는 파티와 함께 타기 */
 function requestTogether(g: Game): void {
   if (g.mode.kind !== 'walking') return;
   const it = g.nearest;
@@ -808,83 +917,290 @@ function requestTogether(g: Game): void {
     return;
   }
   const V = BALANCE.visitors;
-  // 1) 놀이기구 앞: 동행 친구가 있으면 바로 같이 탑승, 없으면 주변 NPC 초대 후 같이 탑승
+  // 1) 놀이기구 앞: 근처에 새 방문객이 있으면 한 명 더 모집하고, 파티와 함께 바로 탑승
   if (it && ride) {
-    if (!g.buddy) {
-      const npc = nearestVisitor(g, V.rideInviteReach);
-      if (!npc) {
-        g.events.push({ type: 'notice', text: '근처에 같이 탈 방문객이 없어요 · 방문객에게 다가가 C 를 눌러 보세요' });
-        return;
-      }
-      g.buddy = { visitorId: npc.id, say: '저랑 같이 타요! 🎢', sayT: V.saySec };
-    } else {
-      g.buddy.say = '신난다! 같이 타요! 🎢';
-      g.buddy.sayT = V.saySec;
+    const npc = nearestVisitor(g, V.rideInviteReach);
+    if (npc) recruitBuddy(g, npc, g.rng.pick(BUDDY_REPLIES));
+    if (g.party.length === 0) {
+      g.events.push({ type: 'notice', text: '근처에 같이 탈 방문객이 없어요 · 방문객에게 다가가 C 를 눌러 보세요' });
+      return;
     }
+    const lead = g.party[g.party.length - 1] as BuddyState;
+    lead.say = '신난다! 같이 타요! 🎢';
+    lead.sayT = V.saySec;
+    lead.saidAt = g.timeSec;
     g.say = { text: `${RIDE_LABEL[ride.kind]} 같이 타요!`, t: V.saySec };
     emitPop(g, 'heart', PALETTE.fxHeart, g.player.x, g.player.y, g.player.lift);
-    boardRide(g, ride);
+    if (ridersOf(g, ride.id) >= rideSeats(ride.kind)) joinQueue(g, ride);
+    else boardRide(g, ride);
     return;
   }
-  // 2) 빈 공간·길 위: 근처 NPC 에게 같이 타자고 물어보기 (이미 동행 중이면 인사하고 헤어지기)
-  if (g.buddy) {
-    g.events.push({ type: 'notice', text: '동행 친구와 인사하고 헤어졌어요 👋' });
-    g.say = { text: '다음에 또 같이 타요! 👋', t: V.saySec };
-    g.buddy = null;
-    return;
-  }
+  // 2) 빈 공간·길 위: 근처 방문객을 한 명 더 모집. 모집할 사람이 없고 파티가 있으면 인사하고 전원 해산
   const npc = nearestVisitor(g, V.askReach);
   if (!npc) {
+    if (g.party.length > 0) {
+      g.events.push({ type: 'notice', text: `동행 ${g.party.length}명과 인사하고 헤어졌어요 👋` });
+      g.say = { text: '다음에 또 같이 타요! 👋', t: V.saySec };
+      dismissParty(g);
+      return;
+    }
     g.events.push({ type: 'notice', text: '방문객이나 놀이기구 가까이에서 「같이 탈래요?」(C)를 눌러 같이 타자고 물어보세요!' });
     return;
   }
-  const reply = g.rng.pick(BUDDY_REPLIES);
-  g.buddy = { visitorId: npc.id, say: reply, sayT: V.saySec };
+  recruitBuddy(g, npc, g.rng.pick(BUDDY_REPLIES));
   g.say = { text: '같이 놀이기구 탈래요? 🙋', t: V.saySec };
-  emitPop(g, 'heart', PALETTE.fxHeart, npc.x, npc.y, 0);
-  g.events.push({ type: 'notice', text: '방문객이 같이 타겠다고 했어요! 놀이기구 앞에서 Space 또는 C' });
+  g.events.push({ type: 'notice', text: `동행 ${g.party.length}명! 더 모아도 좋아요 · 놀이기구 앞에서 Space 또는 C` });
 }
 
-/** NPC 동행 친구 이동·탑승 동기화 */
-function updateBuddy(g: Game, dt: number): void {
-  const b = g.buddy;
-  if (!b) return;
-  if (g.zombie.flow.mode !== 'off') {
-    g.buddy = null;
-    return;
-  }
-  b.sayT = Math.max(0, b.sayT - dt);
-  if (b.sayT <= 0) b.say = '';
-  const v = g.visitors[b.visitorId];
-  if (!v) {
-    g.buddy = null;
-    return;
-  }
+type RidingMode = Extract<PlayerMode, { kind: 'riding' }>;
+
+/** 범퍼카 동행: 내 차 둘레 자리로 부드럽게 따라붙는다(겹침 정리는 relaxConvoy) */
+function driveBuddy(g: Game, b: BuddyState, v: Visitor, ride: RideState, cfg: DriveRide, m: RidingMode, seat: Seat, dt: number): void {
   const p = g.player;
-  const V = BALANCE.visitors;
-  if (g.mode.kind === 'riding') {
-    v.x = p.x + Math.cos(p.yaw) * V.seatOffset;
-    v.y = p.y + Math.sin(p.yaw) * V.seatOffset;
-    v.yaw = p.yaw;
-    v.moving = false;
-    v.state = 'watch';
+  if (m.phase === 'alighting') {
+    const u = clamp(m.t / cfg.alightSec, 0, 1);
+    const dx = b.fromX - ride.x;
+    const dy = b.fromY - ride.y;
+    const d = Math.hypot(dx, dy) || 1;
+    v.x = lerp(b.fromX, ride.x + (dx / d) * (cfg.arenaR + cfg.exitPad), u);
+    v.y = lerp(b.fromY, ride.y + (dy / d) * (cfg.arenaR + cfg.exitPad), u);
+    b.lift = Math.sin(u * MATH.pi) * BALANCE.rides.alightArc;
     return;
   }
-  const dx = p.x - v.x;
-  const dy = p.y - v.y;
-  const d = Math.hypot(dx, dy);
-  if (d > V.followGap) {
-    const step = Math.min(d - V.followGap, V.followSpeed * dt);
+  const k = Math.min(1, BALANCE.visitors.party.driveFollow * dt);
+  v.x += (seat.x - v.x) * k;
+  v.y += (seat.y - v.y) * k;
+  b.fromX = v.x;
+  b.fromY = v.y;
+  b.lift = 0;
+  v.yaw = approachAngle(v.yaw, p.yaw, BALANCE.player.turnRate, dt);
+  v.moving = false;
+  v.state = 'pause';
+}
+
+/** 좌석에 앉은 동행: 승차(땅에서 자기 좌석으로 폴짝) → 놀이기구 모션 그대로 → 하차(내리는 지점으로 폴짝) */
+function seatBuddy(g: Game, b: BuddyState, v: Visitor, ride: RideState, m: RidingMode, dt: number): void {
+  const cfg = cfgOf(ride);
+  const seat = seatAt(g, ride, b.seat, m.phase === 'riding', m.rideT);
+  if (cfg.motion === 'drive' && m.phase !== 'boarding') {
+    driveBuddy(g, b, v, ride, cfg, m, seat, dt);
+    return;
+  }
+  if (m.phase === 'boarding') {
+    const u = clamp(m.t / cfg.boardSec, 0, 1);
+    v.x = lerp(b.fromX, seat.x, u);
+    v.y = lerp(b.fromY, seat.y, u);
+    b.lift = lerp(0, seat.lift, u) + Math.sin(u * MATH.pi) * BALANCE.player.hopArc;
+  } else if (m.phase === 'riding') {
+    v.x = seat.x;
+    v.y = seat.y;
+    b.lift = seat.lift;
+  } else {
+    const u = clamp(m.t / cfg.alightSec, 0, 1);
+    v.x = lerp(seat.x, seat.ex, u);
+    v.y = lerp(seat.y, seat.ey, u);
+    b.lift = lerp(seat.lift, 0, u) + Math.sin(u * MATH.pi) * BALANCE.rides.alightArc;
+  }
+  v.yaw = m.phase === 'riding' ? seat.yaw : approachAngle(v.yaw, seat.yaw, BALANCE.player.turnRate, dt);
+  v.moving = false;
+  v.state = 'pause';
+}
+
+/** 목표 지점으로 걸어간다. 멀리 뒤처지면 빨리, 너무 멀면 곧바로 따라붙는다. 도착했으면 false */
+function walkBuddy(v: Visitor, tx: number, ty: number, dt: number): boolean {
+  const V = BALANCE.visitors;
+  let dx = tx - v.x;
+  let dy = ty - v.y;
+  let d = Math.hypot(dx, dy);
+  if (d > V.party.leashDist) {
+    v.x = tx;
+    v.y = ty;
+    dx = 0;
+    dy = 0;
+    d = 0;
+  }
+  if (d > 1) {
+    const step = Math.min(d, V.followSpeed * (d > V.party.catchUpDist ? V.party.catchUpMul : 1) * dt);
     v.x += (dx / d) * step;
     v.y += (dy / d) * step;
     v.yaw = approachAngle(v.yaw, facingYaw(dx, dy), V.turnRate, dt);
     v.bob += step * V.bobPerUnit;
     v.moving = true;
     v.state = 'walk';
-  } else {
-    v.moving = false;
-    v.state = 'pause';
+    return true;
   }
+  v.moving = false;
+  v.state = 'pause';
+  return false;
+}
+
+const trailTmp: Pt2 = { x: 0, y: 0 };
+/** 못 탄 동행이 설 때 가까운 쪽으로 고르는 광장 가운데 */
+const PARK_OPEN: Pt2 = { x: LAYOUT.loopCenter[0], y: LAYOUT.loopCenter[1] };
+
+/** 범퍼카 동행 차들이 서로·내 차와 겹치지 않게 밀어내고 경기장 안에 가둔다(내 차는 그대로) */
+function relaxConvoy(g: Game, ride: RideState, cfg: DriveRide): void {
+  const lay = RIDE_SEAT_LAYOUT.bumperCars;
+  const gap = lay.kind === 'convoy' ? lay.spacing : cfg.bumpDist;
+  const cars: Visitor[] = [];
+  for (const b of g.party) {
+    const v = b.status === 'seated' ? g.visitors[b.visitorId] : undefined;
+    if (v) cars.push(v);
+  }
+  const p = g.player;
+  for (let pass = 0; pass < BALANCE.visitors.party.relaxPasses; pass++) {
+    for (let i = 0; i < cars.length; i++) {
+      const a = cars[i] as Visitor;
+      // 내 차는 움직이지 않는 벽처럼
+      const pdx = a.x - p.x;
+      const pdy = a.y - p.y;
+      const pd = Math.hypot(pdx, pdy);
+      if (pd < gap) {
+        const ux = pd > 0 ? pdx / pd : Math.cos(p.yaw);
+        const uy = pd > 0 ? pdy / pd : Math.sin(p.yaw);
+        a.x = p.x + ux * gap;
+        a.y = p.y + uy * gap;
+      }
+      for (let j = i + 1; j < cars.length; j++) {
+        const c = cars[j] as Visitor;
+        const dx = c.x - a.x;
+        const dy = c.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= gap) continue;
+        const ux = d > 0 ? dx / d : Math.cos(MATH.tau * (j / cars.length));
+        const uy = d > 0 ? dy / d : Math.sin(MATH.tau * (j / cars.length));
+        const half = (gap - d) * MATH.half;
+        a.x -= ux * half;
+        a.y -= uy * half;
+        c.x += ux * half;
+        c.y += uy * half;
+      }
+    }
+    for (const v of cars) {
+      const od = Math.hypot(v.x - ride.x, v.y - ride.y);
+      if (od > cfg.arenaR) {
+        v.x = ride.x + ((v.x - ride.x) / od) * cfg.arenaR;
+        v.y = ride.y + ((v.y - ride.y) / od) * cfg.arenaR;
+      }
+    }
+  }
+  for (const b of g.party) {
+    const v = b.status === 'seated' ? g.visitors[b.visitorId] : undefined;
+    if (v) {
+      b.fromX = v.x;
+      b.fromY = v.y;
+    }
+  }
+}
+
+/** 동행 파티 이동·탑승 동기화 */
+function updateBuddy(g: Game, dt: number): void {
+  if (g.party.length === 0) return;
+  if (g.zombie.flow.mode !== 'off') {
+    dismissParty(g);
+    return;
+  }
+  const V = BALANCE.visitors;
+  const W = V.party;
+  const p = g.player;
+  const m = g.mode;
+  const ride = m.kind === 'riding' ? rideById(g, m.rideId) : undefined;
+  const riding = m.kind === 'riding' && ride !== undefined;
+  for (const b of g.party) {
+    b.sayT = Math.max(0, b.sayT - dt);
+    if (b.sayT <= 0) b.say = '';
+    // 내가 놀이기구에서 내렸으면(어떤 이유로든) 앉아 있던 동행도 다시 따라온다
+    if (!riding && b.status !== 'follow') {
+      b.status = 'follow';
+      b.seat = -1;
+      b.lift = 0;
+    }
+  }
+  if (!riding) recordTrail(g.trail, p.x, p.y, V.followGap + (g.party.length + 1) * W.lineGap);
+
+  let line = 0;
+  let waiting = 0;
+  for (const b of g.party) {
+    const v = g.visitors[b.visitorId];
+    if (!v) continue;
+    if (riding && b.status === 'seated') {
+      seatBuddy(g, b, v, ride, m as RidingMode, dt);
+    } else if (riding && b.status === 'waiting') {
+      const spot = waitSpot(ride, ride.kind, b.waitSlot, PARK_OPEN);
+      if (!walkBuddy(v, spot.x, spot.y, dt)) v.yaw = approachAngle(v.yaw, facingYaw(ride.x - v.x, ride.y - v.y), V.turnRate, dt);
+      waiting++;
+    } else {
+      const t = trailPoint(g.trail, p.x, p.y, p.yaw, V.followGap + line * W.lineGap, trailTmp);
+      line++;
+      if (!walkBuddy(v, t.x, t.y, dt)) v.yaw = approachAngle(v.yaw, facingYaw(p.x - v.x, p.y - v.y), V.turnRate, dt);
+    }
+  }
+
+  if (ride && m.kind === 'riding' && m.phase !== 'boarding' && m.phase !== 'alighting') {
+    const cfg = cfgOf(ride);
+    if (cfg.motion === 'drive') relaxConvoy(g, ride, cfg);
+  }
+
+  // 못 탄 동행은 번갈아 한 명씩 「자리가 없어요」 말풍선을 띄운다
+  if (waiting > 0) {
+    g.partyWait.t -= dt;
+    if (g.partyWait.t <= 0) {
+      g.partyWait.t = W.waitSayEverySec;
+      const pick = g.partyWait.i % waiting;
+      g.partyWait.i++;
+      let n = 0;
+      for (const b of g.party) {
+        if (b.status !== 'waiting') continue;
+        if (n++ !== pick) continue;
+        b.say = WAIT_SAY;
+        b.sayT = W.waitSayEverySec;
+        b.saidAt = g.timeSec;
+      }
+    }
+  }
+}
+
+/** 내가 탈 때 동행도 정원에 맞춰 탄다: 모집 순서대로 남은 자리를 채우고, 나머지는 놀이기구 옆에서 기다린다 */
+function boardParty(g: Game, ride: RideState): void {
+  if (g.party.length === 0) return;
+  const p = g.player;
+  const seats = rideSeats(ride.kind);
+  // ridersOf 에는 방금 탄 내가 이미 들어 있다: 내가 앉기 전의 빈자리(나 포함)를 넘긴다
+  const plan = planBoarding(g.party.length, seats - ridersOf(g, ride.id) + 1);
+  let seat = 1;
+  let wait = 0;
+  g.party.forEach((b, i) => {
+    const v = g.visitors[b.visitorId];
+    if (!v) return;
+    if (i < plan.boarded) {
+      // 멀리 뒤처져 있었으면 먼저 내 곁으로 달려온 것으로 친다
+      if (Math.hypot(v.x - p.x, v.y - p.y) > BALANCE.visitors.party.boardSnapDist) {
+        v.x = p.x;
+        v.y = p.y;
+      }
+      b.status = 'seated';
+      b.seat = seat++;
+      b.fromX = v.x;
+      b.fromY = v.y;
+      b.lift = 0;
+      v.moving = false;
+    } else {
+      b.status = 'waiting';
+      b.seat = -1;
+      b.waitSlot = wait++;
+    }
+  });
+  g.partyWait.t = 0;
+  g.partyWait.i = 0;
+  const label = RIDE_LABEL[ride.kind];
+  g.events.push({ type: 'partyBoard', boarded: plan.boarded, waiting: plan.waiting });
+  g.events.push({
+    type: 'notice',
+    text:
+      plan.waiting > 0
+        ? `${label} 정원 ${seats}명: 동행 ${plan.boarded}명이 탔고 ${plan.waiting}명은 기다려요`
+        : `${label} 동행 ${plan.boarded}명과 함께 탔어요 (정원 ${seats}명)`,
+  });
 }
 
 /** Y: 받은 요청을 수락하면 둘 다 그 놀이기구에 탄다 */
@@ -1073,6 +1389,7 @@ function boardRide(g: Game, ride: RideState): void {
   hop(p, BALANCE.player.stepHopVelocity);
   emitPop(g, 'star', PALETTE.fxStar, p.x, p.y, p.lift);
   g.events.push({ type: 'board', ride: ride.kind, x: p.x, y: p.y });
+  boardParty(g, ride);
 }
 
 /** 정원이 찼을 때 줄을 선다(앞에서부터) */
@@ -1323,6 +1640,13 @@ function updateVehicles(g: Game): void {
       if (g.mode.kind === 'riding' && g.mode.rideId === r.id && g.mode.phase !== 'alighting') {
         out.push({ model: 'bumperCarYellow', x: g.player.x, y: g.player.y, yaw: g.player.yaw, lift: 0, frame: -1 });
       }
+      // 동행도 각자 범퍼카를 타고 함께 달린다
+      if (g.mode.kind === 'riding' && g.mode.rideId === r.id && g.mode.phase !== 'alighting') {
+        for (const b of g.party) {
+          const v = b.status === 'seated' ? g.visitors[b.visitorId] : undefined;
+          if (v) out.push({ model: NPC_MODELS[b.seat % NPC_MODELS.length] as ModelId, x: v.x, y: v.y, yaw: v.yaw, lift: 0, frame: -1 });
+        }
+      }
     }
   }
   // 필살 들이받기: 플레이어가 탈것을 타고 달린다
@@ -1502,9 +1826,12 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
       p.lift = 0;
       hop(p, BALANCE.player.stepHopVelocity);
       emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, 0);
-      if (g.buddy) {
-        g.buddy.say = '재미있었어요! 또 타요! 💕';
-        g.buddy.sayT = BALANCE.visitors.saySec;
+      resetTrail(g.trail, p.x, p.y);
+      const cheer = g.party.find((b) => b.status === 'seated');
+      if (cheer) {
+        cheer.say = '재미있었어요! 또 타요! 💕';
+        cheer.sayT = BALANCE.visitors.saySec;
+        cheer.saidAt = g.timeSec;
         emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, 0);
       }
       g.events.push({ type: 'landed', ride: g.lastRide, x: p.x, y: p.y });
@@ -1532,7 +1859,7 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
     return best;
   };
   updateBuddy(g, dt);
-  const walkers = g.buddy ? zombieWalkers(g).filter((v) => v.id !== g.buddy?.visitorId) : zombieWalkers(g);
+  const walkers = g.party.length > 0 ? zombieWalkers(g).filter((v) => !buddyOf(g, v.id)) : zombieWalkers(g);
   tickVisitors(walkers, dt, PARK.loop, LAYOUT.loopCenter, watch, g.rng);
   updateFireflies(g, dt);
   // 불꽃: 관람차 탑승 중(꼭대기에 가까울수록 많이), 퍼레이드 끝 피날레

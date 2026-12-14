@@ -5,7 +5,7 @@ import type { Phase } from '../systems/dayCycle';
 import { rideSeats } from '../systems/queue';
 import type { Renderer } from '../render/renderer';
 import { MODELS } from '../models';
-import { nearestVisitor, type Game, type GameEvent } from '../world/game';
+import { buddyOf, nearestVisitor, type BuddyState, type Game, type GameEvent } from '../world/game';
 import { chargeFrac, chargeReady } from '../systems/zombieUlt';
 import { nearestDarkLamp } from '../systems/zombieLamps';
 import { escortCount } from '../systems/zombieVisitors';
@@ -66,7 +66,12 @@ function promptText(g: Game, kind: InteractKind | 'alight'): string {
   const seats = rideSeats(ride.kind);
   const n = ridersOn(g, ride.id);
   const label = RIDE_LABEL[ride.kind];
-  if (g.buddy && n < seats) return `Space: 🎢 친구와 함께 ${label} 타기!`;
+  const party = g.party.length;
+  if (party > 0 && n < seats) {
+    // 정원에서 이미 타고 있는 사람과 나를 뺀 만큼만 동행이 탄다
+    const wait = Math.max(0, party - (seats - n - 1));
+    return `Space: ${label} 타기 · 동행 ${party}명 (정원 ${seats})${wait > 0 ? ` · ${wait}명은 기다려요` : ''}`;
+  }
   return n >= seats ? `Space: ${label} 줄 서기 (만원 ${n}/${seats})` : `Space: ${label} 타기 (${n}/${seats}) · C 같이 타기`;
 }
 
@@ -137,8 +142,8 @@ export function createHud(): Hud {
       }
       const kind = g.prompt?.kind ?? null;
       const darkLamp = g.zombie.flow.mode === 'night' && !kind ? nearestDarkLamp(g.zombie.lamps, g.player.x, g.player.y) : null;
-      const nearNpc = !kind && !darkLamp && g.zombie.flow.mode === 'off' && !g.buddy && g.mode.kind === 'walking' ? nearestVisitor(g, BALANCE.visitors.askReach) : null;
-      const pRaw = kind ? promptText(g, kind) : darkLamp ? 'Space: 💡 가로등 다시 켜기!' : nearNpc ? 'C: 🙋 같이 탈래요? 물어보기' : '';
+      const nearNpc = !kind && !darkLamp && g.zombie.flow.mode === 'off' && g.mode.kind === 'walking' ? nearestVisitor(g, BALANCE.visitors.askReach) : null;
+      const pRaw = kind ? promptText(g, kind) : darkLamp ? 'Space: 💡 가로등 다시 켜기!' : nearNpc ? `C: 🙋 같이 탈래요? 물어보기${g.party.length > 0 ? ` · 동행 ${g.party.length}명` : ''}` : '';
       const pTxt = document.body.classList.contains('touch') ? touchify(pRaw) : pRaw;
       if (pTxt !== promptSig) {
         promptSig = pTxt;
@@ -147,7 +152,16 @@ export function createHud(): Hud {
       }
       // 줄 서는 중 안내
       const qm = g.mode.kind === 'queuing' ? g.mode : null;
-      const qTxt = qm ? `⏳ ${RIDE_LABEL[qm.ride]} 차례 대기 중 · 정원 ${rideSeats(qm.ride)}명` : '';
+      // 동행 수: 줄 서는 중이면 줄 안내와 함께, 아니면 탑승 인원·대기 인원과 함께 위쪽 가운데에 보여 준다
+      const seated = g.party.reduce((n, b) => n + (b.status === 'seated' ? 1 : 0), 0);
+      const waitN = g.party.reduce((n, b) => n + (b.status === 'waiting' ? 1 : 0), 0);
+      const partyTxt =
+        g.party.length === 0
+          ? ''
+          : waitN + seated > 0
+            ? `👫 동행 ${g.party.length}명 (탑승 ${seated} · 대기 ${waitN})`
+            : `👫 동행 ${g.party.length}명`;
+      const qTxt = qm ? `⏳ ${RIDE_LABEL[qm.ride]} 차례 대기 중 · 정원 ${rideSeats(qm.ride)}명${partyTxt ? ` · ${partyTxt}` : ''}` : partyTxt;
       if (qTxt !== queueSig) {
         queueSig = qTxt;
         queueBox.textContent = qTxt;
@@ -227,13 +241,14 @@ export function createHud(): Hud {
         b.style.top = `${p.y}px`;
       };
       if (g.say) bubble('me', g.say.text, g.player.x, g.player.y, g.player.lift);
-      if (g.buddy && g.buddy.sayT > 0 && g.buddy.say.length > 0) {
-        const bv = g.visitors[g.buddy.visitorId];
-        if (bv) bubble('buddy', g.buddy.say, bv.x, bv.y, g.mode.kind === 'riding' ? g.player.lift : 0);
-      }
+      // 동행 말풍선은 전원이 아니라 가장 최근에 말한 한 명만
+      let talker: BuddyState | null = null;
+      for (const b of g.party) if (b.sayT > 0 && b.say.length > 0 && (!talker || b.saidAt >= talker.saidAt)) talker = b;
+      const bv = talker ? g.visitors[talker.visitorId] : undefined;
+      if (talker && bv) bubble('buddy', talker.say, bv.x, bv.y, talker.lift);
       if (g.npcSay && g.npcSay.t > 0 && g.npcSay.text.length > 0) {
         const nv = g.visitors[g.npcSay.visitorId];
-        if (nv) bubble('npcSay', g.npcSay.text, nv.x, nv.y, g.buddy?.visitorId === nv.id && g.mode.kind === 'riding' ? g.player.lift : 0);
+        if (nv) bubble('npcSay', g.npcSay.text, nv.x, nv.y, buddyOf(g, nv.id)?.lift ?? 0);
       }
       for (const rp of g.remotes.slice(0, BALANCE.net.tagMax)) {
         if (rp.sayT > 0 && rp.say.length > 0) bubble(rp.id, rp.say, rp.x, rp.y, rp.lift);

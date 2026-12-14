@@ -12,6 +12,7 @@ import { createHud } from './ui/hud';
 import { noIntent } from './systems/intent';
 import { createInput } from './ui/input';
 import { createTitle } from './ui/title';
+import { createTutorial } from './ui/tutorial';
 import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import type { Phase } from './systems/dayCycle';
 import { beginTitleScene, createGame, drainEvents, endTitleScene, updateGame, type GameEvent } from './world/game';
@@ -46,6 +47,9 @@ export function boot(): void {
   const bus = createEventBus<GameEvent>();
   bus.on('*', (e) => hud.onEvent(e));
   const audio = createAudio();
+  // 튜토리얼: 이벤트로 완료를 판정한다. 시작은 「시작하기」 이후(또는 ?notitle 이면 바로)
+  const tutorial = createTutorial(app, { touch: touch !== null, onClick: () => audio.sfx('interact') });
+  bus.on('*', (e) => tutorial.onEvent(e));
   const audioFrame = linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
   let mouseFire = false;
@@ -69,8 +73,10 @@ export function boot(): void {
   const title = shotPhase || search.has('notitle') ? null : createTitle(app, touch !== null, () => {
         audio.unlock();
         endTitleScene(game);
+        tutorial.begin();
       });
   if (title) beginTitleScene(game, BALANCE.title.zoom);
+  else if (!shotPhase) tutorial.begin();
 
   let paused = document.hidden;
   let last = -1;
@@ -108,6 +114,7 @@ export function boot(): void {
     const raw = picked ? { ...live, phase: picked } : live;
     timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
+    tutorial.update(game, dtSec);
     net.update(dtSec);
     if (game.threat !== lastThreat) {
       lastThreat = game.threat;
@@ -124,5 +131,5 @@ export function boot(): void {
 
   // 개발 모드나 ?debug=1 로 열면 콘솔에서 상태를 볼 수 있다
   const debug = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
-  if (debug) Object.assign(window, { __stackPark: { game, renderer, clock, bus, net } });
+  if (debug) Object.assign(window, { __stackPark: { game, renderer, clock, bus, net, tutorial } });
 }

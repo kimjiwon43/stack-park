@@ -96,6 +96,37 @@ export const RIDE_SEATS: Readonly<Record<RideKind, RideQueueCfg>> = {
   parkTrain: { seats: 12, queue: 4, dir: MATH.halfPi, pad: 18 },
 };
 
+/**
+ * 같이 타는 동행의 좌석 배치(좌석 번호 0 = 나). 놀이기구 종류에 맞춰 고른다.
+ * - ring: 중심을 도는 좌석 링(안쪽 링이 차면 바깥 링). 나를 가운데로 양옆에 번갈아 앉는다
+ * - cabins: 관람차. 칸마다 한 명씩, 바퀴 둘레에 각도로 떨어져 앉는다
+ * - rows: 진자 배·궤도 차량. 열(cols) x 줄(rowGap) 로 앉는다(궤도는 차량 한 대에 나눠 앉는다)
+ * - convoy: 범퍼카. 내 차 둘레에 각자 차를 타고 모여 달린다
+ */
+export type SeatLayout =
+  | { readonly kind: 'ring'; readonly spacing: number; readonly layerGap: number }
+  | { readonly kind: 'cabins'; readonly exitGap: number }
+  | { readonly kind: 'rows'; readonly cols: number; readonly colGap: number; readonly rowGap: number }
+  | { readonly kind: 'convoy'; readonly radius: number; readonly spacing: number; readonly layerGap: number };
+
+export const RIDE_SEAT_LAYOUT: Readonly<Record<RideKind, SeatLayout>> = {
+  carousel: { kind: 'ring', spacing: 8, layerGap: 8 },
+  teacups: { kind: 'ring', spacing: 10, layerGap: 9 },
+  chairSwing: { kind: 'ring', spacing: 9, layerGap: 9 },
+  starFlyer: { kind: 'ring', spacing: 9, layerGap: 9 },
+  rocketSpinner: { kind: 'ring', spacing: 10, layerGap: 9 },
+  airplaneSpinner: { kind: 'ring', spacing: 10, layerGap: 9 },
+  dropTower: { kind: 'ring', spacing: 7, layerGap: 7 },
+  ferris: { kind: 'cabins', exitGap: 9 },
+  swingShip: { kind: 'rows', cols: 4, colGap: 6, rowGap: 7 },
+  coaster: { kind: 'rows', cols: 3, colGap: 6.5, rowGap: 6 },
+  kiddieCoaster: { kind: 'rows', cols: 2, colGap: 7, rowGap: 5 },
+  parkTrain: { kind: 'rows', cols: 3, colGap: 6.5, rowGap: 6 },
+  boatRide: { kind: 'rows', cols: 2, colGap: 7, rowGap: 7 },
+  waterSlide: { kind: 'rows', cols: 2, colGap: 7, rowGap: 6 },
+  bumperCars: { kind: 'convoy', radius: 14, spacing: 12, layerGap: 12 },
+};
+
 /** 놀이기구 한국어 이름(안내·채팅 공용) */
 export const RIDE_LABEL: Readonly<Record<RideKind, string>> = {
   carousel: '회전목마',
@@ -333,6 +364,19 @@ export const BALANCE = {
   /** 시작 화면: 저녁 퍼레이드를 비추는 배율 */
   title: {
     zoom: 1.05,
+  },
+
+  /** 튜토리얼(ui/tutorial.ts, 단계 표는 config/tutorial.ts) */
+  tutorial: {
+    /** 저장 키·버전(G-16) */
+    storageKey: 'stack-park.tutorial',
+    storageVersion: 1,
+    /** 1단계 완료: 이만큼(월드 거리) 걸으면 */
+    moveDistance: 60,
+    /** 한 프레임에 이보다 멀리 움직이면 순간이동으로 보고 거리에 넣지 않는다 */
+    moveJumpMax: 30,
+    /** 마지막 「튜토리얼 끝!」 축하를 보여 주는 시간(초) */
+    celebrateSec: 2.4,
   },
 
   touch: {
@@ -616,7 +660,33 @@ export const BALANCE = {
     walkMin: 5, walkMax: 12, pauseMin: 1.5, pauseMax: 4,
     watchOffset: 15, offsetEase: 3, turnRate: 10, bobPerUnit: 0.5, bobHeight: 1.1,
     startSpread: 1,
-    askReach: 44, rideInviteReach: 150, followSpeed: 76, followGap: 14, seatOffset: 9, saySec: 4.5,
+    askReach: 44, rideInviteReach: 150, followSpeed: 76, followGap: 14, saySec: 4.5,
+    /** 동행 대열: 내가 지나온 길(trail)을 따라 한 줄로 걷는다. 모집 인원 상한은 없다 */
+    party: {
+      /** 길 기록 한 점의 최소 간격 */
+      trailStep: 3,
+      /** 대열에서 사람 사이 간격(길 위 거리) */
+      lineGap: 11,
+      /** 이 거리보다 뒤처지면 빨리 따라온다(배율) */
+      catchUpDist: 60,
+      catchUpMul: 1.9,
+      /** 이 거리보다 뒤처지면 대열 자리로 곧바로 따라붙는다 */
+      leashDist: 260,
+      /** 놀이기구에 탈 때 이 거리 밖이면 먼저 내 옆으로 달려온 것으로 친다 */
+      boardSnapDist: 70,
+      /** 정원이 차서 못 탄 동행이 서 있는 자리: 한 줄 칸 수·칸 간격·줄 간격 */
+      waitCols: 4,
+      waitColGap: 10,
+      waitRowGap: 10,
+      /** 놀이기구 가장자리에서 대기 자리까지 더 떨어지는 거리 */
+      waitPad: 6,
+      /** 범퍼카: 동행 차가 내 차 둘레 자리를 따라붙는 속도(1/초) */
+      driveFollow: 7,
+      /** 범퍼카 동행 차 겹침 정리 반복 횟수 */
+      relaxPasses: 8,
+      /** 못 탄 동행이 번갈아 말하는 주기(초) */
+      waitSayEverySec: 2.6,
+    },
   },
 
   // ── 입자 ─────────────────────────────────────────────

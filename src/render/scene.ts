@@ -9,7 +9,7 @@ import { nearestDarkLamp } from '../systems/zombieLamps';
 import { modelOf } from '../systems/zombieEnemies';
 import { visitorHidden } from '../systems/zombieVisitors';
 import { pickDef, type AnimState } from '../world/anim';
-import { playerScale, type Game } from '../world/game';
+import { buddyOf, playerScale, type Game } from '../world/game';
 import { PARK } from '../world/layout';
 
 export interface RenderItem {
@@ -113,6 +113,8 @@ export function collectItems(g: Game, list: ItemList): void {
   list.reset();
   const t = g.timeSec;
   const rideYaw = new Map(g.rides.map((r) => [r.id, r.yaw] as const));
+  const rideMode = g.mode;
+  const rideNow = rideMode.kind === 'riding' ? g.rides.find((r) => r.id === rideMode.rideId) : undefined;
   for (const o of PARK.objects) {
     const it = list.push(o.model, o.x, o.y, rideYaw.get(o.id) ?? o.yaw);
     it.animT = t;
@@ -139,10 +141,18 @@ export function collectItems(g: Game, list: ItemList): void {
     if (visitorHidden(vz)) continue;
     const it = list.push(v.model, v.x, v.y, v.yaw);
     it.animT = t + v.id;
-    if (g.buddy && g.buddy.visitorId === v.id && g.mode.kind === 'riding') {
+    // 동행: 좌석에 앉아 놀이기구 모션 그대로(높이는 좌석 높이), 못 탄 동행은 옆에서 가만히 선다
+    const buddy = g.party.length > 0 ? buddyOf(g, v.id) : undefined;
+    if (buddy?.status === 'seated') {
       it.anim = 'sit';
-      it.lift = g.player.lift;
+      it.lift = buddy.lift;
       breathe(it, t, v.id);
+      // 나와 같은 방식으로 놀이기구 앞뒤에 겹쳐 그린다(좌석이 놀이기구 몸체에 가려지지 않게)
+      if (rideNow) {
+        it.ax = rideNow.x;
+        it.ay = rideNow.y;
+        it.bias = MATH.half;
+      }
       continue;
     }
     if (vz?.state === 'safeRide') {
