@@ -3,6 +3,7 @@ import { createAudio } from './audio';
 import { linkAudio } from './audioLink';
 import { BALANCE } from './config/balance';
 import { Renderer } from './render/renderer';
+import { createAdGate } from './systems/adGate';
 import { createClock } from './systems/clock';
 import { createEventBus } from './systems/eventBus';
 import { createChat } from './ui/chat';
@@ -81,6 +82,7 @@ export function boot(): void {
   let paused = document.hidden;
   let last = -1;
   let lastThreat = game.threat;
+  const adGate = createAdGate(Date.now());
   // 원스토어 앱이 보내는 일시정지/재개(index.html 의 H5 SDK 연결)
   window.addEventListener('os-pause', () => {
     paused = true;
@@ -116,6 +118,7 @@ export function boot(): void {
     updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
     tutorial.update(game, dtSec);
     net.update(dtSec);
+    if (adGate.step(game.zombie.flow.mode, Date.now())) void window.oneStoreAd?.().then((ok) => ok && adGate.shown(Date.now()));
     if (game.threat !== lastThreat) {
       lastThreat = game.threat;
       audio.setThreat(lastThreat);
