@@ -42,6 +42,8 @@ export function createChat(): Chat {
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      // 시작 화면의 Enter 는 「시작하기」다(ui/title.ts). 채팅까지 열리면 조작이 막힌다
+      if (document.body.classList.contains('title-open')) return;
       e.preventDefault();
       if (open) submit();
       else setOpen(true);
