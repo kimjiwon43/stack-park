@@ -1,5 +1,12 @@
 # 🎡 스택 파크 (stack-park)
 
+**힐링 게임인 줄 알았는데…** 낮엔 산책, 한밤엔 좀비 인형이 나오는 놀이공원이에요.
+
+![놀이공원](promo/github-1280x640.png)
+![플레이 장면](promo/play.gif)
+
+[바로 플레이](https://kimjiwon43.github.io/stack-park-desktop/) · [휴대폰](https://kimjiwon43.github.io/stack-park-mobile/) · [itch.io](https://kimjiwon43.itch.io/stack-park) · [홍보 영상과 이미지](https://github.com/kimjiwon43/stack-park/releases/tag/promo-20261224)
+
 복셀 픽셀 아트로 만든 **놀이공원 탐험 게임**. 하루가 흐르는 공원을 걸어 다니며 놀이기구를 타고, 먹고, 동물에게 먹이를 주고, 저녁마다 열리는 퍼레이드와 불꽃을 구경합니다. 친구와 같은 공원에 접속해 채팅하고 같이 탈 수도 있습니다.
 
 - 엔진 없이 **Canvas 2D**에 직접 구현한 스프라이트 스태킹(voxel → z층 분해) 렌더러

@@ -1,0 +1,17 @@
+[저장소 설명 - About]
+줄 없는 픽셀 놀이공원을 산책하다가, 한밤엔 좀비 인형을 물리치는 게임 | A cozy pixel amusement park by day. Zombie plushies at midnight.
+
+[홈페이지 주소]
+https://kimjiwon43.github.io/stack-park-desktop/
+
+[README 맨 위에 넣을 글]
+# 놀이공원
+줄 없는 픽셀 놀이공원을 산책하다가, 한밤엔 좀비 인형을 물리치는 게임
+
+▶ 바로 플레이: https://kimjiwon43.github.io/stack-park-desktop/
+휴대폰: https://kimjiwon43.github.io/stack-park-mobile/
+▶ 홍보 영상: https://github.com/kimjiwon43/stack-park/releases/tag/promo-20261224
+
+[붙일 파일]
+미리보기-1280x640.png: 저장소 Settings > General > Social preview 에 올리면, 링크를 공유할 때 이 그림이 나와요.
+플레이.gif: README 안에 넣어요.
