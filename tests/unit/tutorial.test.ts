@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../src/config/balance';
+import { en } from '../../src/i18n/en';
+import { ko } from '../../src/i18n/ko';
 import { TUTORIAL_STEPS, type TutorialStepId } from '../../src/config/tutorial';
 import {
   createRun,
@@ -43,14 +45,16 @@ describe('튜토리얼 단계 표', () => {
   });
 
   it('모든 단계에 데스크톱·터치 안내문이 따로 있다', () => {
-    for (const s of TUTORIAL_STEPS) {
-      expect(s.text.desktop.length).toBeGreaterThan(0);
-      expect(s.text.touch.length).toBeGreaterThan(0);
+    for (const table of [ko, en]) {
+      for (const s of TUTORIAL_STEPS) {
+        expect(table.tutorial.steps[s.id].desktop.length).toBeGreaterThan(0);
+        expect(table.tutorial.steps[s.id].touch.length).toBeGreaterThan(0);
+      }
     }
-    const move = TUTORIAL_STEPS.find((s) => s.id === 'move');
-    expect(move?.text.desktop).toMatch(/WASD/);
-    expect(move?.text.touch).toMatch(/조이스틱/);
-    expect(move?.text.touch).not.toBe(move?.text.desktop);
+    const move = ko.tutorial.steps.move;
+    expect(move.desktop).toMatch(/WASD/);
+    expect(move.touch).toMatch(/조이스틱/);
+    expect(move.touch).not.toBe(move.desktop);
   });
 });
 
@@ -61,13 +65,13 @@ const walkAll = (run: ReturnType<typeof createRun>): boolean => {
 };
 
 describe('튜토리얼 진행', () => {
-  it('걷기 → 시간대 → 타기 → 동행 → 같이 타기 → 안내 닫기 순서로 끝난다', () => {
+  it('걷기 → 타기 → 시간대 → 동행 → 같이 타기 → 안내 닫기 순서로 끝난다', () => {
     const run = createRun();
     expect(currentStep(run)?.id).toBe('move');
-    expect(feedEvent(run, 'board')).toBe(false); // 다른 이벤트는 무시
+    expect(feedEvent(run, 'partyJoin')).toBe(false); // 다른 이벤트는 무시
     expect(walkAll(run)).toBe(true);
-    expect(feedEvent(run, 'phase')).toBe(true);
     expect(feedEvent(run, 'board')).toBe(true);
+    expect(feedEvent(run, 'phase')).toBe(true);
     expect(feedEvent(run, 'partyJoin')).toBe(true);
     expect(feedEvent(run, 'partyBoard')).toBe(true);
     expect(currentStep(run)?.id).toBe('extras');
@@ -112,7 +116,7 @@ describe('건너뛰기·다시 보기', () => {
   it('다시 보기는 처음 단계부터 새로 시작한다(run 을 새로 만든다)', () => {
     const run = createRun();
     walkAll(run);
-    expect(currentStep(run)?.id).toBe('phase');
+    expect(currentStep(run)?.id).toBe('board');
     const again = createRun();
     expect(currentStep(again)?.id).toBe('move');
     expect(again.moved).toBe(0);
@@ -121,8 +125,8 @@ describe('건너뛰기·다시 보기', () => {
 
 describe('안내 문구와 길 안내', () => {
   it('퍼레이드는 저녁이라고 알려 준다(parade.ts 는 밤에만 연다)', () => {
-    const phase = TUTORIAL_STEPS.find((s) => s.id === 'phase');
-    for (const t of [phase?.text.desktop, phase?.text.touch]) {
+    const phase = ko.tutorial.steps.phase;
+    for (const t of [phase.desktop, phase.touch]) {
       expect(t).toMatch(/저녁엔 퍼레이드/);
       expect(t).not.toMatch(/노을엔 퍼레이드/);
     }

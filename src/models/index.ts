@@ -15,6 +15,7 @@ import { airplaneSpinner } from './defs/rides3';
 import { slideChute, slideRaft, waterSlideTower } from './defs/rides4';
 import { deer, goat, sheep } from './defs/animals';
 import { zombieVisitorA, zombieVisitorB, zombieCat, zombieBear, zombieBoss, candyShot, gravestone } from './defs/zombies';
+import { crown, partyHat, starBalloon } from './defs/rewards';
 import type { ModelDef } from './voxel';
 
 export const MODELS = {
@@ -141,6 +142,10 @@ export const MODELS = {
   zombieBoss: zombieBoss(),
   candyShot: candyShot(),
   gravestone: gravestone(),
+  // ── 스탬프북 선물
+  partyHat: partyHat(),
+  crown: crown(),
+  starBalloon: starBalloon(),
 } as const satisfies Record<string, ModelDef>;
 
 export type ModelId = keyof typeof MODELS;

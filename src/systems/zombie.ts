@@ -1,4 +1,5 @@
 // 한밤의 소동 진행자: 모드 상태 머신 + 스폰·추격·사격·가로등·필살기·방문객을 한 프레임에 엮는다. DOM·캔버스 없음.
+import { tr } from '../i18n';
 import { BALANCE, type RideKind, type ThreatLevel } from '../config/balance';
 import type { Phase } from './dayCycle';
 import {
@@ -116,10 +117,10 @@ export function zombieToggle(z: ZombieGame, ctx: ZCtx, phase: Phase, netOn: bool
   if (r === 'start') beginRun(z, ctx);
   else if (r === 'abort') {
     endRun(z);
-    ctx.emit({ type: 'notice', text: '한밤의 소동을 껐어요 · 평화로운 저녁 (Z: 다시 켜기)' });
-  } else if (r === 'enable') ctx.emit({ type: 'notice', text: '좀비 모드 켜짐 · 저녁에 한밤의 소동이 열려요 (저녁에 Z: 바로 시작)' });
-  else if (r === 'disable') ctx.emit({ type: 'notice', text: '좀비 모드 꺼짐 · 평화로운 저녁이에요 (Z: 켜기)' });
-  else if (r === 'net') ctx.emit({ type: 'notice', text: '온라인 접속 중에는 한밤의 소동을 열 수 없어요' });
+    ctx.emit({ type: 'notice', text: tr().notice.zombieOff });
+  } else if (r === 'enable') ctx.emit({ type: 'notice', text: tr().notice.zombieEnable });
+  else if (r === 'disable') ctx.emit({ type: 'notice', text: tr().notice.zombieDisable });
+  else if (r === 'net') ctx.emit({ type: 'notice', text: tr().notice.zombieNet });
   return r;
 }
 

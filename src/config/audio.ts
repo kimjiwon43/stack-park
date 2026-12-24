@@ -38,6 +38,7 @@ export const SFX_KEYS = [
   'powerUp',
   'bossRoar',
   'dawn',
+  'stamp',
 ] as const;
 export type SfxKey = (typeof SFX_KEYS)[number];
 
@@ -605,6 +606,8 @@ export const SFX: Readonly<Record<SfxKey, readonly SfxLayer[]>> = {
     tone('sine', 3322, 3322, 0.2, 0.1, 0.06),
     tone('sine', 2489, 2489, 0.2, 0.18, 0.1),
   ],
+  // 스탬프 도장: 쿵 + 딩동
+  stamp: [noise('lowpass', 500, 200, 0, 0.07, 0.45), tone('sine', 180, 90, 0, 0.09, 0.45), tone('triangle', 988, 988, 0.08, 0.1, 0.3, 0.2), tone('triangle', 1481, 1481, 0.15, 0.18, 0.32, 0.3)],
 };
 
 // ══ 분위기(mood): 시간대 3종 + 위협 단계 ═══════════════════════════════

@@ -21,3 +21,9 @@ Vite + TypeScript(strict) + **Canvas 2D 직접**(엔진 없음). 명령: `npm ru
 - 퍼레이드: 저녁이 되고 2.5초 뒤 시작, 한 바퀴(약 770 + 행렬 길이) 후 끝나면 24초 뒤 재시작(저녁인 동안). 끝나면 피날레 불꽃.
 - 이벤트(`GameEvent`)는 `updateGame` 이 쌓고 boot 가 `bus.emit` — 오디오·추가 연출은 `bus.on(type|'*')` 으로 붙인다.
 - 개발 중 `window.__stackPark = { game, renderer, clock, bus }` (DEV 전용).
+
+## 언어·스탬프북·설정
+- 화면 글은 `src/i18n/ko.ts`·`en.ts` 에만 둔다. `tests/unit/i18n.test.ts` 가 영어 표와 `src` 문자열의 한글을 막는다.
+- 스탬프: 표 `config/stamps.ts`, 규칙 `systems/stamps.ts`(게임 이벤트 → 도장), 화면 `ui/stampBook.ts`. 저장 키 `stack-park.stamps`(v1). 퍼레이드만 거리 검사로 찍는다.
+- 설정(소리·언어·튜토리얼)은 `ui/settings.ts`. 창이 열리면 게임이 멈춘다(온라인 제외).
+- 주소: `?lang=ko|en`.

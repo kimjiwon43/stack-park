@@ -1,4 +1,5 @@
 // 좀비 4종 + 보스: 스폰(가장자리·화면 밖·상한), 추격, 충돌, 가로등 감속·정화, 자동 사격 투사체, 정화.
+import { tr } from '../i18n';
 import { BALANCE, LAYOUT, MATH, type DropKind, type EnemyDef, type WaveDef } from '../config/balance';
 import { MODELS } from '../models';
 import { clampBounds, resolveCircles, type Bounds } from './collision';
@@ -65,7 +66,7 @@ export function relightLamp(z: ZombieGame, ctx: ZCtx, lamp: Lamp): boolean {
   }
   z.stats.score += Z.score.relight;
   ctx.emit({ type: 'relight', x: lamp.x, y: lamp.y });
-  ctx.emit({ type: 'notice', text: `💡 가로등을 다시 켰어요! (${L.relightSec}초 동안 안전지대)` });
+  ctx.emit({ type: 'notice', text: tr().notice.relit(L.relightSec) });
   return true;
 }
 
@@ -117,14 +118,14 @@ export function tickDrops(z: ZombieGame, ctx: ZCtx, dtSec: number, p: PlayerRef)
       ctx.fx.star(d.x, d.y, D.lift);
       if (d.kind === 'spread') {
         f.spreadT = Math.max(f.spreadT, D.spreadSec);
-        ctx.emit({ type: 'notice', text: '🍬 무지개 솜사탕! 3방향 별사탕 연사!' });
+        ctx.emit({ type: 'notice', text: tr().notice.spread });
       } else if (d.kind === 'speed') {
         f.speedT = Math.max(f.speedT, D.speedSec);
-        ctx.emit({ type: 'notice', text: '🎈 둥실 풍선! 이동 속도 UP + 아이템 자석!' });
+        ctx.emit({ type: 'notice', text: tr().notice.speed });
       } else {
         if (healPlayer(z)) {
           ctx.fx.heart(p.x, p.y, 0, false);
-          ctx.emit({ type: 'notice', text: '🍦 별빛 아이스크림! 하트 +1 회복!' });
+          ctx.emit({ type: 'notice', text: tr().notice.heal });
         } else {
           // 풀피면 가장 가까운 미충전 놀이기구 필살기 충전!
           let best = z.charges[0];
@@ -138,7 +139,7 @@ export function tickDrops(z: ZombieGame, ctx: ZCtx, dtSec: number, p: PlayerRef)
             }
           }
           if (best) best.charge = Math.min(best.chargeSec, best.charge + best.chargeSec * D.healChargeFrac);
-          ctx.emit({ type: 'notice', text: '🍦 풀피 보너스! 가까운 놀이기구 필살기 +35% 충전!' });
+          ctx.emit({ type: 'notice', text: tr().notice.fullHeal });
         }
       }
       z.stats.score += Z.score.pickup;

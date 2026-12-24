@@ -40,6 +40,8 @@ export interface FireworkShow {
   queueTimer: number;
   /** 입자 칸 탐색 시작 위치 */
   cursor: number;
+  /** 스탬프북 선물: 금빛 불꽃 */
+  gold?: boolean;
 }
 
 export interface FwView {
@@ -107,7 +109,7 @@ export function launchShell(show: FireworkShow, rng: Rng, view: FwView): boolean
   shell.y = view.h * F.launchY;
   shell.vy = -F.riseSpeed * rng.range(MATH.half + MATH.half * MATH.half, 1);
   shell.targetY = view.h * rng.range(F.burstYMin, F.burstYMax);
-  shell.color = rng.pick(PALETTE.fireworks);
+  shell.color = rng.pick(show.gold ? PALETTE.fireworksGold : PALETTE.fireworks);
   shell.shape = pickShape(rng);
   shell.tailT = 0;
   return true;
@@ -117,7 +119,7 @@ function burst(show: FireworkShow, rng: Rng, s: Shell): void {
   const F = BALANCE.fireworks;
   const n = Math.floor(rng.range(F.ringMin, F.ringMax));
   const life = (): number => rng.range(F.lifeMin, F.lifeMax);
-  const pal = PALETTE.fireworks;
+  const pal = show.gold ? PALETTE.fireworksGold : PALETTE.fireworks;
   if (s.shape === 'ring') {
     const second = rng.pick(pal);
     for (let i = 0; i < n; i++) {

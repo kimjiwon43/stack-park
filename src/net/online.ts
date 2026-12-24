@@ -1,5 +1,6 @@
 // 온라인 접속 클라이언트: 같은 서버(/ws)에 붙어 내 위치·채팅·같이타기 요청을 주고받는다.
 // 연결이 없거나 실패하면 조용히 혼자 놀기로 돌아간다(오프라인에서도 게임은 그대로 동작).
+import { tr } from '../i18n';
 import { BALANCE } from '../config/balance';
 import { MODELS, type ModelId } from '../models';
 import { syncRemotes, type NetPlayer, type RemoteAnim } from '../systems/online';
@@ -44,7 +45,7 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   if (typeof location === 'undefined' || typeof WebSocket === 'undefined') return { update() {} };
 
   const params = new URLSearchParams(location.search);
-  const name = (params.get('name') ?? '게스트').slice(0, BALANCE.net.nameMax);
+  const name = (params.get('name') ?? tr().net.guest).slice(0, BALANCE.net.nameMax);
   const room = params.get('room') ?? 'main';
   const model = asModel(params.get('model') ?? 'visitorA');
 
@@ -76,7 +77,7 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
   const applyState = (players: readonly NetPlayer[]): void => {
     const list: NetPlayer[] = players.map((p) => ({
       id: String(p.id),
-      name: String(p.name ?? '게스트').slice(0, BALANCE.net.nameMax),
+      name: String(p.name ?? tr().net.guest).slice(0, BALANCE.net.nameMax),
       model: asModel(p.model),
       x: Number(p.x) || 0,
       y: Number(p.y) || 0,
@@ -112,8 +113,10 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
       return;
     }
     if (m.t === 'invite') {
-      const rideName = asText(m.rideName) || '놀이기구';
-      const fromName = asText(m.fromName) || '친구';
+      // 보낸 사람의 언어와 상관없이 놀이기구 이름은 내 언어로
+      const kind = game.rides.find((r) => r.id === asText(m.rideId))?.kind;
+      const rideName = kind ? tr().rides[kind] : asText(m.rideName) || tr().net.ride;
+      const fromName = asText(m.fromName) || tr().net.friend;
       game.invite = {
         fromId: asText(m.from),
         fromName,
@@ -121,19 +124,19 @@ export function connectOnline(game: Game, bus: NetBus, chat: Chat): Net {
         rideName,
         t: BALANCE.net.inviteSec,
       };
-      say(game, `${fromName}님: ${rideName} 같이 탈까요? Y/N`);
+      say(game, tr().net.invite(fromName, rideName));
       return;
     }
     if (m.t === 'accept') {
       const ride = game.rides.find((r) => r.id === asText(m.rideId));
       game.inviteOut = null;
       if (ride) startRideById(game, ride);
-      say(game, `${asText(m.name)}님이 수락했어요! 같이 타요`);
+      say(game, tr().net.accept(asText(m.name)));
       return;
     }
     if (m.t === 'decline') {
       game.inviteOut = null;
-      say(game, `${asText(m.name)}님이 거절했어요`);
+      say(game, tr().net.decline(asText(m.name)));
     }
   };
 

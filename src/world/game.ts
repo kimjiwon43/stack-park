@@ -1,7 +1,6 @@
 // 게임 상태와 한 프레임 갱신. DOM·렌더를 모른다(순수) — 렌더·UI·사운드는 상태와 events 만 읽는다.
 import { queueSlot, rideSeats } from '../systems/queue';
 import { BALANCE, FOOD_SPOTS, LAYOUT,
-  RIDE_LABEL,
   RIDE_SEAT_LAYOUT,
   ZOO,
   MATH,
@@ -20,11 +19,13 @@ import { BALANCE, FOOD_SPOTS, LAYOUT,
   type WheelRide,
 } from '../config/balance';
 import { PALETTE } from '../config/palette';
+import { tr } from '../i18n';
 import { MODELS, type ModelId } from '../models';
 import { createCamera, updateCamera, type Camera } from '../systems/camera';
 import { clampBounds, resolveCircles } from '../systems/collision';
 import { NEXT_PHASE, createDayCycle, skipPhase, tickDayCycle, type DayCycle, type Phase } from '../systems/dayCycle';
 import type { Intent } from '../systems/intent';
+import type { Look } from '../systems/stamps';
 import { nearestInteractable, type Interactable } from '../systems/interact';
 import { createLight, stepLight, targetLight, type Light } from '../systems/lighting';
 import { approachAngle, clamp, facingYaw, lerp, screenToWorld, wrapAngle } from '../systems/mathx';
@@ -58,9 +59,12 @@ export type GameEvent =
   | { readonly type: 'fireworkLaunch' | 'fireworkBurst' }
   | { readonly type: 'board' | 'seated' | 'alight' | 'landed'; readonly ride: RideKind; readonly x: number; readonly y: number }
   | { readonly type: 'stand'; readonly stand: StandKind; readonly x: number; readonly y: number }
-  | { readonly type: 'order' | 'eat'; readonly food: string; readonly x: number; readonly y: number }
-  | { readonly type: 'pet'; readonly animal: string; readonly x: number; readonly y: number }
-  | { readonly type: 'feed'; readonly animal: string; readonly left: number }
+  | { readonly type: 'order'; readonly food: string; readonly x: number; readonly y: number }
+  /** food = 화면에 쓰는 이름, plate = 식당 접시 요리인가(트럭 간식이면 false) */
+  | { readonly type: 'eat'; readonly food: string; readonly plate: boolean; readonly x: number; readonly y: number }
+  /** species = 동물 모델 id, animal = 화면에 쓰는 이름 */
+  | { readonly type: 'pet'; readonly species: string; readonly animal: string; readonly x: number; readonly y: number }
+  | { readonly type: 'feed'; readonly species: string; readonly animal: string; readonly left: number }
   | { readonly type: 'bump'; readonly mine: boolean; readonly x: number; readonly y: number }
   | { readonly type: 'netInvite'; readonly to: string; readonly rideId: string; readonly rideName: string }
   | { readonly type: 'netAccept'; readonly to: string; readonly rideId: string }
@@ -286,6 +290,10 @@ export interface Game {
   zombie: ZombieGame;
   /** audio 가 읽는 위협 단계: 0 평화 · 1 한밤의 소동 · 2 보스 */
   threat: ThreatLevel;
+  /** 스탬프북 선물로 착용한 꾸미기 */
+  look: Look;
+  /** 반짝이 발자국 타이머 */
+  trailT: number;
 }
 
 const RIDE_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(Object.keys(RIDE_MOTION) as RideKind[]);
@@ -293,10 +301,8 @@ const STAND_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(['balloon',
 const FOOD_KINDS: ReadonlySet<InteractKind> = new Set<InteractKind>(['cafe', 'truck', 'picnic']);
 
 const FOOD_BY_ID = new Map<string, FoodSpotDef>(FOOD_SPOTS.map((s) => [s.id, s]));
-const ZOO_BY_ID = new Map<string, { label: string }>([
-  ...ZOO.spots.map((s) => [s.id, { label: s.label }] as const),
-  ...ZOO.animals.map((a) => [a.id, { label: a.label }] as const),
-]);
+/** 상호작용 지점 id(zooDeer·animalDeer) → 그 동물. 울타리 밖 지점은 같은 이름의 동물로 잇는다 */
+const animalOf = (spotId: string) => ZOO.animals.find((a) => a.id === spotId || a.id === spotId.replace(/^zoo/, 'animal'));
 /** 푸드트럭 음식 모델 → 메뉴 정보(피크닉 테이블에서 손에 든 음식을 먹을 때) */
 const HAND_FOOD = new Map<ModelId, FoodItemDef>();
 for (const s of FOOD_SPOTS) if (s.kind === 'truck') for (const m of s.menu ?? []) HAND_FOOD.set(m.model, m);
@@ -379,6 +385,8 @@ export function createGame(): Game {
       revive: sp,
     }),
     threat: 0,
+    look: { hat: null, balloon: false, trail: false, gold: false },
+    trailT: 0,
   };
   // 범퍼카 NPC 차량을 처음 위치에 세워 둔다(타기 전에는 경기장을 빙글빙글 돈다)
   const drive = rides.find((r) => r.kind === 'bumperCars');
@@ -666,11 +674,11 @@ function doStand(g: Game, it: Interactable): void {
   const stand = it.kind as StandKind;
   if (stand === 'balloon' || stand === 'cottonCandy') {
     if (p.held.includes(stand)) {
-      g.events.push({ type: 'notice', text: stand === 'balloon' ? '풍선은 이미 들고 있어요' : '솜사탕은 이미 들고 있어요' });
+      g.events.push({ type: 'notice', text: stand === 'balloon' ? tr().notice.balloonHeld : tr().notice.candyHeld });
       return;
     }
     if (p.held.length >= BALANCE.player.heldMax) {
-      g.events.push({ type: 'notice', text: '손이 가득 찼어요 · 다른 것은 내려놓을 수 없어요' });
+      g.events.push({ type: 'notice', text: tr().notice.handsFull });
       return;
     }
     p.held.push(stand);
@@ -698,19 +706,22 @@ function startMeal(g: Game, spot: FoodSpotDef, item: FoodItemDef, plateDish: boo
   };
   g.eatPopT = 0;
   g.mode = eatingMode();
-  g.events.push({ type: 'order', food: item.name, x: p.x, y: p.y });
+  g.events.push({ type: 'order', food: tr().foods[item.model] ?? item.model, x: p.x, y: p.y });
   emitPop(g, 'heart', PALETTE.fxHeart, seat.x, seat.y, 0);
   hop(p, BALANCE.player.stepHopVelocity);
 }
 
 /** 울타리 너머로 동물과 놀기: 하트·반짝이와 함께 이름 배너 */
 function handleAnimal(g: Game, spotId: string): void {
-  const spot = ZOO_BY_ID.get(spotId);
-  if (!spot) return;
+  const animal = animalOf(spotId);
+  if (!animal) return;
   const p = g.player;
-  const animal = ZOO.animals.find((a) => a.id === spotId);
-  const ax = animal ? animal.x : p.x;
-  const ay = animal ? animal.y : p.y;
+  // 울타리 밖 지점에서는 하트를 내 곁에, 우리 안 동물 앞에서는 동물에게 띄운다
+  const close = animal.id === spotId;
+  const ax = close ? animal.x : p.x;
+  const ay = close ? animal.y : p.y;
+  const species = animal.model;
+  const name = tr().animals[species] ?? species;
   if (g.feed > 0) {
     // 먹이 주기: 동물 쪽에 하트가 피어오른다
     g.feed--;
@@ -718,27 +729,27 @@ function handleAnimal(g: Game, spotId: string): void {
     emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift);
     emitPop(g, 'sparkle', PALETTE.fxStar, ax, ay, p.lift);
     hop(p, BALANCE.player.stepHopVelocity);
-    g.events.push({ type: 'feed', animal: spot.label, left: g.feed });
+    g.events.push({ type: 'feed', species, animal: name, left: g.feed });
     return;
   }
   emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift);
   emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
   hop(p, BALANCE.player.stepHopVelocity);
-  g.events.push({ type: 'pet', animal: spot.label, x: p.x, y: p.y });
-  g.events.push({ type: 'notice', text: '입구 먹이통에서 먹이를 받으면 직접 먹여 줄 수 있어요' });
+  g.events.push({ type: 'pet', species, animal: name, x: p.x, y: p.y });
+  g.events.push({ type: 'notice', text: tr().notice.needFeed });
 }
 
 /** 입구 먹이통: 먹이를 한 번에 받는다 */
 function handleFeedStand(g: Game): void {
   const p = g.player;
   if (g.feed >= ZOO.feedPerVisit) {
-    g.events.push({ type: 'notice', text: `먹이가 이미 ${g.feed}개 있어요 · 동물에게 Space` });
+    g.events.push({ type: 'notice', text: tr().notice.feedFull(g.feed) });
     return;
   }
   g.feed = ZOO.feedPerVisit;
   emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
   hop(p, BALANCE.player.stepHopVelocity);
-  g.events.push({ type: 'notice', text: `먹이 ${g.feed}개를 받았어요 · 동물에게 다가가 Space` });
+  g.events.push({ type: 'notice', text: tr().notice.feedGot(g.feed) });
 }
 
 /** 놀이기구 탑승 시작(요청으로 멀리서 같이 탈 때도 쓴다) */
@@ -755,55 +766,6 @@ export function startRideById(g: Game, ride: RideState): void {
   }
   boardRide(g, ride);
 }
-
-const NPC_CHAT = {
-  zombie: [
-    '으악 좀비다! 살려주세요! 😱',
-    '놀이기구 위가 안전하대요! 🎢',
-    'X 키나 클릭으로 별사탕을 쏴 주세요! ✨',
-    '가로등 불빛 아래로 피해야 해요! 💡',
-    '조금만 버티면 새벽이 올 거예요! 🌙',
-  ],
-  riding: [
-    '와아~ 바람이 너무 시원해요! 🎢',
-    '여기서 보니까 공원이 진짜 예쁘네요! ✨',
-    '심장이 두근두근! 한 번 더 탈까요? 💛',
-    '소리 질러~! 꺄악! 🎉',
-  ],
-  night: [
-    '저녁 조명 진짜 시티팝 감성이에요! 🌆',
-    '불꽃놀이 언제 터질까요? 🎆',
-    '노을·야경 색감이 너무 예뻐요! 💖',
-    '밤 공원 산책 최고예요! 🌙',
-  ],
-  greet: [
-    '안녕하세요! 오늘 공원 재밌어요? 😊',
-    '반가워요! 같이 놀아요! 👋',
-    '하이~! 좋은 하루예요! ✨',
-  ],
-  food: [
-    '푸드트럭 츄러스 진짜 맛있대요! 🥨',
-    '솜사탕 먹으면서 걸으면 최고예요! 🍬',
-    '저도 지금 배고픈데 같이 사 먹을까요? 🍔',
-  ],
-  ride: [
-    '좋아요! C 키 눌러서 같이 타요! 🎢',
-    '관람차에서 보는 야경이 끝내줘요! 🎡',
-    '회전목마 타러 가요! 🎠',
-  ],
-  praise: [
-    '헤헤 고마워요! 기분 좋아졌어요 💕',
-    '여기 픽셀 풍경 진짜 귀엽죠! ✨',
-    '오늘 정말 최고의 하루예요! 💛',
-  ],
-  day: [
-    '오늘 날씨 진짜 좋네요! ☀️',
-    '어느 놀이기구부터 탈지 고민돼요~ 🤔',
-    '분수대 앞에서 사진 찍고 싶어요! 📸',
-    '동물 목장 친구들 보러 가셨어요? 🐑',
-    '저녁 되면 퍼레이드도 한대요! 🎪',
-  ],
-} as const;
 
 /** 가장 가까운 동행의 방문객 */
 function nearestBuddy(g: Game): Visitor | null {
@@ -826,23 +788,25 @@ export function replyFromNearbyNpc(g: Game, userText: string): void {
   const npc = nearestBuddy(g) ?? nearestVisitor(g, BALANCE.visitors.rideInviteReach);
   if (!npc) return;
   const t = userText.trim();
-  const has = (words: readonly string[]): boolean => words.some((w) => t.includes(w));
+  const said = t.toLowerCase();
+  const has = (words: readonly string[]): boolean => words.some((w) => said.includes(w));
+  const lines = tr().say;
   const pool =
     g.zombie.flow.mode !== 'off'
-      ? NPC_CHAT.zombie
+      ? lines.zombie
       : g.mode.kind === 'riding'
-        ? NPC_CHAT.riding
-        : has(['안녕', '하이', '헬로', '반가', '야', '저기'])
-          ? NPC_CHAT.greet
-          : has(['배고', '먹', '음식', '간식', '솜사탕', '버거', '아이스', '츄러스'])
-            ? NPC_CHAT.food
-            : has(['타자', '탈래', '놀이기구', '관람차', '코스터', '회전목마', '같이'])
-              ? NPC_CHAT.ride
-              : has(['예뻐', '귀여', '좋아', '재밌', '최고', '사랑', '고마'])
-                ? NPC_CHAT.praise
+        ? lines.riding
+        : has(lines.words.greet)
+          ? lines.greet
+          : has(lines.words.food)
+            ? lines.food
+            : has(lines.words.ride)
+              ? lines.ride
+              : has(lines.words.praise)
+                ? lines.praise
                 : g.cycle.phase !== 'day'
-                  ? NPC_CHAT.night
-                  : NPC_CHAT.day;
+                  ? lines.night
+                  : lines.day;
   const reply = g.rng.pick(pool);
   g.npcSay = { visitorId: npc.id, text: reply, t: BALANCE.visitors.saySec };
   emitPop(g, 'sparkle', PALETTE.fxStar, npc.x, npc.y, 0);
@@ -866,8 +830,6 @@ export function nearestVisitor(g: Game, maxDist: number): Visitor | null {
   return best;
 }
 
-const BUDDY_REPLIES = ['좋아요! 같이 타요! 🎢', '신난다! 따라갈게요! 💛', '어디로 갈까요? ✨'] as const;
-const WAIT_SAY = '자리가 없어요 😢';
 
 /** 방문객 한 명을 파티 끝에 모집한다(상한 없음). 이미 동행이면 아무것도 하지 않는다 */
 export function recruitBuddy(g: Game, npc: Visitor, say: string): void {
@@ -906,30 +868,30 @@ function requestTogether(g: Game): void {
         best = r;
       }
     }
-    const rideName = RIDE_LABEL[ride.kind];
+    const rideName = tr().rides[ride.kind];
     g.inviteOut = { toId: best.id, toName: best.name, rideId: ride.id, rideName, t: BALANCE.net.inviteSec };
     g.events.push({ type: 'netInvite', to: best.id, rideId: ride.id, rideName });
-    g.events.push({ type: 'notice', text: `${best.name}님에게 「${rideName} 같이 타기」를 보냈어요` });
+    g.events.push({ type: 'notice', text: tr().notice.inviteSent(best.name, rideName) });
     return;
   }
   if (g.zombie.flow.mode !== 'off') {
-    g.events.push({ type: 'notice', text: '한밤의 소동 중에는 위기 방문객에게 다가가면 자동으로 따라와요!' });
+    g.events.push({ type: 'notice', text: tr().notice.zombieAuto });
     return;
   }
   const V = BALANCE.visitors;
   // 1) 놀이기구 앞: 근처에 새 방문객이 있으면 한 명 더 모집하고, 파티와 함께 바로 탑승
   if (it && ride) {
     const npc = nearestVisitor(g, V.rideInviteReach);
-    if (npc) recruitBuddy(g, npc, g.rng.pick(BUDDY_REPLIES));
+    if (npc) recruitBuddy(g, npc, g.rng.pick(tr().say.buddy));
     if (g.party.length === 0) {
-      g.events.push({ type: 'notice', text: '근처에 같이 탈 방문객이 없어요 · 방문객에게 다가가 C 를 눌러 보세요' });
+      g.events.push({ type: 'notice', text: tr().notice.nobodyNear });
       return;
     }
     const lead = g.party[g.party.length - 1] as BuddyState;
-    lead.say = '신난다! 같이 타요! 🎢';
+    lead.say = tr().say.together;
     lead.sayT = V.saySec;
     lead.saidAt = g.timeSec;
-    g.say = { text: `${RIDE_LABEL[ride.kind]} 같이 타요!`, t: V.saySec };
+    g.say = { text: tr().say.meRide(tr().rides[ride.kind]), t: V.saySec };
     emitPop(g, 'heart', PALETTE.fxHeart, g.player.x, g.player.y, g.player.lift);
     if (ridersOf(g, ride.id) >= rideSeats(ride.kind)) joinQueue(g, ride);
     else boardRide(g, ride);
@@ -939,17 +901,17 @@ function requestTogether(g: Game): void {
   const npc = nearestVisitor(g, V.askReach);
   if (!npc) {
     if (g.party.length > 0) {
-      g.events.push({ type: 'notice', text: `동행 ${g.party.length}명과 인사하고 헤어졌어요 👋` });
-      g.say = { text: '다음에 또 같이 타요! 👋', t: V.saySec };
+      g.events.push({ type: 'notice', text: tr().notice.partyBye(g.party.length) });
+      g.say = { text: tr().say.meBye, t: V.saySec };
       dismissParty(g);
       return;
     }
-    g.events.push({ type: 'notice', text: '방문객이나 놀이기구 가까이에서 「같이 탈래요?」(C)를 눌러 같이 타자고 물어보세요!' });
+    g.events.push({ type: 'notice', text: tr().notice.askHint });
     return;
   }
-  recruitBuddy(g, npc, g.rng.pick(BUDDY_REPLIES));
-  g.say = { text: '같이 놀이기구 탈래요? 🙋', t: V.saySec };
-  g.events.push({ type: 'notice', text: `동행 ${g.party.length}명! 더 모아도 좋아요 · 놀이기구 앞에서 Space 또는 C` });
+  recruitBuddy(g, npc, g.rng.pick(tr().say.buddy));
+  g.say = { text: tr().say.meAsk, t: V.saySec };
+  g.events.push({ type: 'notice', text: tr().notice.partyNow(g.party.length) });
 }
 
 type RidingMode = Extract<PlayerMode, { kind: 'riding' }>;
@@ -1152,7 +1114,7 @@ function updateBuddy(g: Game, dt: number): void {
       for (const b of g.party) {
         if (b.status !== 'waiting') continue;
         if (n++ !== pick) continue;
-        b.say = WAIT_SAY;
+        b.say = tr().say.noSeat;
         b.sayT = W.waitSayEverySec;
         b.saidAt = g.timeSec;
       }
@@ -1192,14 +1154,14 @@ function boardParty(g: Game, ride: RideState): void {
   });
   g.partyWait.t = 0;
   g.partyWait.i = 0;
-  const label = RIDE_LABEL[ride.kind];
+  const label = tr().rides[ride.kind];
   g.events.push({ type: 'partyBoard', boarded: plan.boarded, waiting: plan.waiting });
   g.events.push({
     type: 'notice',
     text:
       plan.waiting > 0
-        ? `${label} 정원 ${seats}명: 동행 ${plan.boarded}명이 탔고 ${plan.waiting}명은 기다려요`
-        : `${label} 동행 ${plan.boarded}명과 함께 탔어요 (정원 ${seats}명)`,
+        ? tr().notice.boardedSome(label, seats, plan.boarded, plan.waiting)
+        : tr().notice.boardedAll(label, seats, plan.boarded),
   });
 }
 
@@ -1211,7 +1173,7 @@ function acceptInvite(g: Game): void {
   g.events.push({ type: 'netAccept', to: inv.fromId, rideId: inv.rideId });
   const ride = rideById(g, inv.rideId);
   if (ride) startRideById(g, ride);
-  g.events.push({ type: 'notice', text: `${inv.fromName}님과 ${inv.rideName} 같이 타기!` });
+  g.events.push({ type: 'notice', text: tr().notice.accepted(inv.fromName, inv.rideName) });
 }
 
 /** N: 받은 요청을 거절 */
@@ -1220,7 +1182,7 @@ function declineInvite(g: Game): void {
   if (!inv) return;
   g.invite = null;
   g.events.push({ type: 'netDecline', to: inv.fromId });
-  g.events.push({ type: 'notice', text: `${inv.fromName}님의 요청을 거절했어요` });
+  g.events.push({ type: 'notice', text: tr().notice.declined(inv.fromName) });
 }
 
 /** 요청·응답 유효 시간 관리 */
@@ -1254,14 +1216,14 @@ function handleFood(g: Game, spotId: string): void {
     const mi = g.menuIndex[spot.id] ?? 0;
     const item = menu[mi % Math.max(1, menu.length)];
     if (!item || p.held.length >= BALANCE.player.heldMax) {
-      if (item) g.events.push({ type: 'notice', text: '손이 가득 찼어요 · 피크닉 테이블에서 앉아서 먼저 먹어요' });
+      if (item) g.events.push({ type: 'notice', text: tr().notice.handsFullFood });
       return;
     }
     g.menuIndex[spot.id] = (mi + 1) % menu.length;
     p.held.push(item.model);
     hop(p, BALANCE.player.hopVelocity);
     emitPop(g, 'star', PALETTE.fxStar, p.x, p.y, p.lift);
-    g.events.push({ type: 'order', food: item.name, x: p.x, y: p.y });
+    g.events.push({ type: 'order', food: tr().foods[item.model] ?? item.model, x: p.x, y: p.y });
     return;
   }
 
@@ -1314,7 +1276,7 @@ function finishMeal(g: Game): void {
   emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, 0);
   emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, 0);
   hop(p, BALANCE.player.stepHopVelocity);
-  g.events.push({ type: 'eat', food: m.item.name, x: p.x, y: p.y });
+  g.events.push({ type: 'eat', food: tr().foods[m.item.model] ?? m.item.model, plate: m.plate, x: p.x, y: p.y });
 }
 
 /** 방방 뛰기(빈 공간에서 Space 또는 J 키): 최대 2단 연속 점프 + 착지 스쿼시 */
@@ -1332,7 +1294,7 @@ function handleInteract(g: Game, bounce = true): void {
   if (g.mode.kind === 'eating') return;
   if (g.mode.kind === 'queuing') {
     // 줄에서 빠져나온다
-    g.events.push({ type: 'notice', text: `${RIDE_LABEL[g.mode.ride]} 줄에서 빠졌어요` });
+    g.events.push({ type: 'notice', text: tr().notice.leftQueue(tr().rides[g.mode.ride]) });
     g.mode = walking();
     return;
   }
@@ -1398,7 +1360,7 @@ function joinQueue(g: Game, ride: RideState): void {
   g.mode = queueMode(ride.id, ride.kind, 0);
   g.events.push({
     type: 'notice',
-    text: `${RIDE_LABEL[ride.kind]} 정원이 찼어요 (${ridersOf(g, ride.id)}/${rideSeats(ride.kind)}) · 줄을 섰어요`,
+    text: tr().notice.queued(tr().rides[ride.kind], ridersOf(g, ride.id), rideSeats(ride.kind)),
   });
 }
 
@@ -1436,6 +1398,11 @@ function updateWalking(g: Game, dt: number, intent: Intent, mul = 1): void {
     p.bob += speed * dt * BALANCE.player.bobPerUnit;
     resolveCircles(p, BALANCE.player.radius, PARK.colliders);
     clampBounds(p, BALANCE.player.radius, LAYOUT.bounds);
+    g.trailT -= dt;
+    if (g.look.trail && g.trailT <= 0) {
+      g.trailT = BALANCE.stamps.trailEverySec;
+      emitPop(g, 'sparkle', PALETTE.fxStar, p.x, p.y, p.lift);
+    }
   }
   // 점프(방방 뛰기·상호작용 반응) — 걷는 중에도 겹쳐 적용
   if (p.lift > 0 || p.vz > 0) {
@@ -1829,7 +1796,7 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
       resetTrail(g.trail, p.x, p.y);
       const cheer = g.party.find((b) => b.status === 'seated');
       if (cheer) {
-        cheer.say = '재미있었어요! 또 타요! 💕';
+        cheer.say = tr().say.again;
         cheer.sayT = BALANCE.visitors.saySec;
         cheer.saidAt = g.timeSec;
         emitPop(g, 'heart', PALETTE.fxHeart, p.x, p.y, 0);
@@ -1868,6 +1835,7 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
     const top = clamp((g.player.lift - ferrisBottomLift()) / ferrisSpan(), 0, 1);
     fwRate = lerp(BALANCE.fireworks.launchPerSec, BALANCE.fireworks.climaxPerSec, top);
   }
+  g.fireworks.gold = g.look.gold;
   const fw = tickFireworks(g.fireworks, dt, g.rng, g.view, fwRate);
   for (let i = 0; i < fw.launches; i++) g.events.push({ type: 'fireworkLaunch' });
   for (let i = 0; i < fw.bursts; i++) g.events.push({ type: 'fireworkBurst' });

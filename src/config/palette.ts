@@ -90,6 +90,7 @@ export const PALETTE = {
   fxNote: ['#fff8ee', '#ffe047', '#ff4fb8'],
   firefly: '#eeff66',
   fireworks: ['#ff4fb8', '#3bf4ff', '#ffe047', '#c76bff', '#fff8ee'],
+  fireworksGold: ['#ffd23f', '#ffe047', '#fff1b0', '#ffab2e', '#fff8ee'],
   fireflies: ['#ff52c8', '#3bf8ff', '#ffe86b', '#c76bff'],
   starColors: ['#fff8ee', '#ff6ed6', '#3bf8ff', '#ffe86b'],
   fireflyGlow: '#c8ff4d',

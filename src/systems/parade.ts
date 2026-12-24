@@ -2,6 +2,7 @@
 // 낮·노을에는 퍼레이드가 없다. (운영 규칙: 퍼레이드는 저녁 이벤트)
 import { BALANCE, type ParadeTheme } from '../config/balance';
 import type { ModelId } from '../models';
+import { tr } from '../i18n';
 import type { Phase } from './dayCycle';
 import { samplePath, type PathLine, type PathSample } from './path';
 
@@ -98,7 +99,7 @@ function scheduleNight(p: Parade, first: boolean): void {
 export const paradeTotal = (p: Parade): number => p.path.length + (p.offsets[p.offsets.length - 1] ?? 0);
 
 /** 지금 테마의 이름(없으면 빈 문자열) */
-export const paradeLabel = (theme: ParadeTheme | null): string => (theme ? THEMES[theme].label : '');
+export const paradeLabel = (theme: ParadeTheme | null): string => (theme ? tr().parades[theme] : '');
 
 export function tickParade(p: Parade, dtSec: number, phase: Phase): ParadeEvent | null {
   if (phase !== p.phase) {

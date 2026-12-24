@@ -1,5 +1,8 @@
 // HUD(DOM): 시간대 아이콘, 조작 안내 한 줄, 상호작용 말풍선, 퍼레이드 배너.
-import { BALANCE, FOOD_SPOTS, RIDE_LABEL, type InteractKind, type RideKind } from '../config/balance';
+import { BALANCE, FOOD_SPOTS, type InteractKind } from '../config/balance';
+import { keys, onLang, tr } from '../i18n';
+import { hintKeys } from '../systems/hint';
+import type { Toasts } from './toasts';
 import { PALETTE } from '../config/palette';
 import type { Phase } from '../systems/dayCycle';
 import { rideSeats } from '../systems/queue';
@@ -11,29 +14,7 @@ import { nearestDarkLamp } from '../systems/zombieLamps';
 import { escortCount } from '../systems/zombieVisitors';
 import { createZombieHud } from './zombieHud';
 
-const PHASE_LABEL: Readonly<Record<Phase, { icon: string; name: string }>> = {
-  day: { icon: '☀️', name: '낮' },
-  dusk: { icon: '🌇', name: '노을' },
-  night: { icon: '🌙', name: '저녁' },
-};
-
-const PROMPT_TEXT: Readonly<Record<InteractKind | 'alight', string>> = {
-  ...Object.fromEntries((Object.keys(RIDE_LABEL) as RideKind[]).map((k) => [k, `Space: ${RIDE_LABEL[k]} 타기`])),
-  balloon: 'Space: 풍선 받기',
-  cottonCandy: 'Space: 솜사탕 받기',
-  iceCream: 'Space: 아이스크림 먹기',
-  cafe: 'Space: 주문하기',
-  truck: 'Space: 사 먹기',
-  picnic: 'Space: 앉아서 먹기',
-  animal: 'Space: 동물과 놀기',
-  feed: 'Space: 먹이 받기',
-  alight: 'Space: 내리기',
-} as Record<InteractKind | 'alight', string>;
-
-/** 모바일: 키보드 안내를 화면 조작 안내로 바꾼다(말풍선을 눌러도 되고 「타기/받기」 버튼도 된다) */
-function touchify(s: string): string {
-  return s.replace(/^Space: /, '👆 ').replace('C: 🙋 같이 탈래요? 물어보기', '⋯ 메뉴 › 🙋 같이 탈래요?').replace(' · C 같이 타기', ' · ⋯ 같이 탈래요?').replace(/Space 로/g, '타기 버튼으로').replace(/Space 또는 C/g, '타기 버튼');
-}
+const PHASE_ICON: Readonly<Record<Phase, string>> = { day: '☀️', dusk: '🌇', night: '🌙' };
 
 /** 지금 타고 있는 인원(나 + 온라인 친구들) */
 function ridersOn(g: Game, rideId: string): number {
@@ -42,41 +23,38 @@ function ridersOn(g: Game, rideId: string): number {
   return n;
 }
 
-/** 상호작용 말풍선 문구: 놀이기구는 정원과 재실 인원을 함께 보여 준다 */
-function promptText(g: Game, kind: InteractKind | 'alight'): string {
-  if (g.mode.kind === 'queuing') return 'Space: 줄에서 나가기';
+/** 상호작용 말풍선 문구(앞의 조작 이름은 붙이는 쪽에서): 놀이기구는 정원과 재실 인원을 함께 보여 준다 */
+function promptText(g: Game, kind: InteractKind | 'alight', touch: boolean): string {
+  const t = tr().prompt;
+  if (g.mode.kind === 'queuing') return t.leaveQueue;
   // 한밤의 소동 중 놀이기구: 구출 방문객 태우기 · 필살 탑승 · 일반 안전 탑승(무적)
   const ch = g.zombie.flow.mode !== 'off' ? g.zombie.charges.find((c) => c.id === g.nearest?.id) : undefined;
   if (ch) {
+    const name = tr().rides[ch.kind];
     const esc = escortCount(g.zombie);
-    if (esc > 0) return `Space: 🎢 구출한 ${esc}명 ${RIDE_LABEL[ch.kind]}에 태우기!`;
-    return chargeReady(ch)
-      ? `Space: ⚡ ${RIDE_LABEL[ch.kind]} 필살 탑승!`
-      : `Space: 🎢 ${RIDE_LABEL[ch.kind]} 안전 탑승 (무적 · 충전 ${Math.floor(chargeFrac(ch) * BALANCE.zombie.hud.percent)}%)`;
+    if (esc > 0) return t.escort(esc, name);
+    return chargeReady(ch) ? t.ult(name) : t.safeRide(name, Math.floor(chargeFrac(ch) * BALANCE.zombie.hud.percent));
   }
   if (kind === 'truck') {
     const spot = FOOD_SPOTS.find((s) => s.id === g.nearest?.id);
     const menu = spot?.menu ?? [];
     const item = menu[(g.menuIndex[spot?.id ?? ''] ?? 0) % Math.max(1, menu.length)];
-    if (item) return `Space: ${item.icon} ${item.name} 사 먹기`;
+    if (item) return t.buy(item.icon, tr().foods[item.model] ?? item.model);
   }
-  if (kind === 'animal' && g.feed > 0) return `Space: 먹이 주기 (남은 먹이 ${g.feed})`;
-  const ride = kind in RIDE_LABEL ? g.rides.find((r) => r.id === g.nearest?.id) : undefined;
-  if (!ride) return PROMPT_TEXT[kind];
+  if (kind === 'animal' && g.feed > 0) return t.giveFeed(g.feed);
+  const ride = g.rides.find((r) => r.id === g.nearest?.id);
+  if (kind === 'alight') return t.alight;
+  if (!ride || ride.kind !== kind) return t[kind as 'balloon' | 'cottonCandy' | 'iceCream' | 'cafe' | 'truck' | 'picnic' | 'animal' | 'feed'];
   const seats = rideSeats(ride.kind);
   const n = ridersOn(g, ride.id);
-  const label = RIDE_LABEL[ride.kind];
+  const label = tr().rides[ride.kind];
   const party = g.party.length;
   if (party > 0 && n < seats) {
     // 정원에서 이미 타고 있는 사람과 나를 뺀 만큼만 동행이 탄다
-    const wait = Math.max(0, party - (seats - n - 1));
-    return `Space: ${label} 타기 · 동행 ${party}명 (정원 ${seats})${wait > 0 ? ` · ${wait}명은 기다려요` : ''}`;
+    return t.rideParty(label, party, seats, Math.max(0, party - (seats - n - 1)));
   }
-  return n >= seats ? `Space: ${label} 줄 서기 (만원 ${n}/${seats})` : `Space: ${label} 타기 (${n}/${seats}) · C 같이 타기`;
+  return n >= seats ? t.queueFull(label, n, seats) : `${t.rideSeats(label, n, seats)} · ${touch ? t.togetherTouch : t.together}`;
 }
-
-const HINT = 'WASD 이동 · Space 타기/점프 · J 점프 · 클릭/X/K 직접 발사 · Shift 대시 · C 같이 타기 · Enter 대화 · Z 좀비';
-const HINT_TOUCH = '왼쪽 조이스틱 이동 · 오른쪽 타기/받기';
 
 const el = (id: string): HTMLElement => {
   const e = document.getElementById(id);
@@ -89,7 +67,7 @@ export interface Hud {
   onEvent(e: GameEvent): void;
 }
 
-export function createHud(): Hud {
+export function createHud(toasts: Toasts): Hud {
   const root = document.documentElement.style;
   root.setProperty('--ui-text', PALETTE.uiText);
   root.setProperty('--ui-shade', PALETTE.uiShade);
@@ -108,7 +86,9 @@ export function createHud(): Hud {
   const invite = el('invite');
   const names = el('names');
   const zh = createZombieHud(el('app'));
-  el('hint').textContent = document.body.classList.contains('touch') ? HINT_TOUCH : HINT;
+  const hintEl = el('hint');
+  let hintSig = '';
+  const isTouch = (): boolean => document.body.classList.contains('touch');
   let phase: Phase | null = null;
   let promptSig = '';
   let queueSig = '';
@@ -123,6 +103,13 @@ export function createHud(): Hud {
   let petHideAt = -1;
   let petPending = false;
   const playerH = MODELS.player.frames[0]?.h ?? 0;
+  // 언어가 바뀌면 글자만 다시 쓰도록 기억해 둔 값을 비운다
+  let zombieOn = false;
+  onLang(() => {
+    phase = null;
+    promptSig = queueSig = eatenSig = onlineSig = inviteSig = feedSig = hintSig = '';
+    banner.hidden = true;
+  });
 
   return {
     update(g, r) {
@@ -137,14 +124,33 @@ export function createHud(): Hud {
       }
       if (g.cycle.phase !== phase) {
         phase = g.cycle.phase;
-        icon.textContent = PHASE_LABEL[phase].icon;
-        name.textContent = PHASE_LABEL[phase].name;
+        icon.textContent = PHASE_ICON[phase];
+        name.textContent = tr().phase[phase];
+        // 퍼레이드는 저녁에만 있다. 제목 배경의 저녁 알림이 낮 시작 화면에 남지 않게 지운다
+        if (phase !== 'night' && !banner.classList.contains('zombie')) banner.hidden = true;
       }
       const kind = g.prompt?.kind ?? null;
       const darkLamp = g.zombie.flow.mode === 'night' && !kind ? nearestDarkLamp(g.zombie.lamps, g.player.x, g.player.y) : null;
       const nearNpc = !kind && !darkLamp && g.zombie.flow.mode === 'off' && g.mode.kind === 'walking' ? nearestVisitor(g, BALANCE.visitors.askReach) : null;
-      const pRaw = kind ? promptText(g, kind) : darkLamp ? 'Space: 💡 가로등 다시 켜기!' : nearNpc ? `C: 🙋 같이 탈래요? 물어보기${g.party.length > 0 ? ` · 동행 ${g.party.length}명` : ''}` : '';
-      const pTxt = document.body.classList.contains('touch') ? touchify(pRaw) : pRaw;
+      const touch = isTouch();
+      const act = kind ? promptText(g, kind, touch) : darkLamp ? tr().prompt.relight : '';
+      const pTxt = act
+        ? touch
+          ? `👆 ${act}`
+          : tr().prompt.prefixKey(tr().keyName.actDesktop, act)
+        : nearNpc
+          ? (touch ? tr().prompt.askTouch : tr().prompt.ask)(g.party.length)
+          : '';
+      // 조작 안내는 지금 쓰는 것만(터치는 화면 버튼이 있으니 숨긴다)
+      if (!touch) {
+        const near = g.nearest ? (g.rides.some((r) => r.id === g.nearest?.id) ? 'ride' : 'other') : null;
+        const ids = hintKeys({ mode: g.mode.kind, near, npcNear: nearNpc !== null, party: g.party.length > 0, invited: g.invite !== null, online: g.netOn, night: g.cycle.phase === 'night' });
+        const line = ids.map((id) => tr().hint[id]).join(' · ');
+        if (line !== hintSig) {
+          hintSig = line;
+          hintEl.textContent = line;
+        }
+      }
       if (pTxt !== promptSig) {
         promptSig = pTxt;
         prompt.textContent = pTxt;
@@ -159,9 +165,9 @@ export function createHud(): Hud {
         g.party.length === 0
           ? ''
           : waitN + seated > 0
-            ? `👫 동행 ${g.party.length}명 (탑승 ${seated} · 대기 ${waitN})`
-            : `👫 동행 ${g.party.length}명`;
-      const qTxt = qm ? `⏳ ${RIDE_LABEL[qm.ride]} 차례 대기 중 · 정원 ${rideSeats(qm.ride)}명${partyTxt ? ` · ${partyTxt}` : ''}` : partyTxt;
+            ? tr().hud.partyRiding(g.party.length, seated, waitN)
+            : tr().hud.party(g.party.length);
+      const qTxt = qm ? `${tr().hud.queue(tr().rides[qm.ride], rideSeats(qm.ride))}${partyTxt ? ` · ${partyTxt}` : ''}` : partyTxt;
       if (qTxt !== queueSig) {
         queueSig = qTxt;
         queueBox.textContent = qTxt;
@@ -173,7 +179,7 @@ export function createHud(): Hud {
         prompt.style.top = `${p.y}px`;
       }
       // 온라인 접속 표시
-      const netSig = g.netOn ? `🌐 ${g.remotes.length + 1}명 접속` : '';
+      const netSig = g.netOn ? tr().hud.online(g.remotes.length + 1) : '';
       if (netSig !== onlineSig) {
         onlineSig = netSig;
         online.textContent = netSig;
@@ -181,7 +187,7 @@ export function createHud(): Hud {
       }
 
       // 들고 있는 동물 먹이
-      const feedTxt = g.feed > 0 ? `🥕 먹이 ${g.feed}` : '';
+      const feedTxt = g.feed > 0 ? tr().hud.feed(g.feed) : '';
       if (feedTxt !== feedSig) {
         feedSig = feedTxt;
         feedBox.textContent = feedTxt;
@@ -191,11 +197,7 @@ export function createHud(): Hud {
       // 같이타기 요청/응답 안내
       const inv = g.invite;
       const out = g.inviteOut;
-      const inviteText = inv
-        ? `🤝 ${inv.fromName}님과 같이 탈까요? (${inv.rideName}) · Y 수락 / N 거절`
-        : out
-          ? `⌛ ${out.toName}님의 대답을 기다리는 중… (${out.rideName})`
-          : '';
+      const inviteText = inv ? tr().hud.inviteIn(inv.fromName, inv.rideName) : out ? tr().hud.inviteOut(out.toName, out.rideName) : '';
       if (inviteText !== inviteSig) {
         inviteSig = inviteText;
         invite.textContent = inviteText;
@@ -235,7 +237,8 @@ export function createHud(): Hud {
           sayLayer.appendChild(b);
           bubbles.set(key, b);
         }
-        if (b.textContent !== text) b.textContent = text;
+        const shownText = keys(text, isTouch());
+        if (b.textContent !== shownText) b.textContent = shownText;
         const p = r.project(g, x, y, lift + playerH + BALANCE.net.tagLiftPad + BALANCE.net.sayLift);
         b.style.left = `${p.x}px`;
         b.style.top = `${p.y}px`;
@@ -268,33 +271,40 @@ export function createHud(): Hud {
         bump.textContent = score;
         bump.hidden = score.length === 0;
       }
+      zombieOn = g.zombie.flow.mode !== 'off';
       // 오늘 먹은 것 아이콘 줄
       const today = g.eatenToday.slice(-BALANCE.food.eatenShowMax);
       const sig = today.map((i) => i.icon).join('');
       if (sig !== eatenSig) {
         eatenSig = sig;
         eaten.textContent = sig;
-        eaten.title = today.map((i) => i.name).join(', ');
+        eaten.title = today.map((i) => tr().foods[i.model] ?? i.model).join(', ');
         eaten.hidden = sig.length === 0;
       }
     },
     onEvent(e) {
       zh.onEvent(e);
+      if (e.type === 'notice') {
+        toasts.notice(keys(e.text, isTouch()));
+        return;
+      }
       const zt = zh.bannerText(e);
+      // 소동 중에는 퍼레이드 배너가 게이지를 덮는다
+      if (zombieOn && (e.type === 'paradeStart' || e.type === 'paradeShow')) return;
       if (zt === null && e.type !== 'paradeStart' && e.type !== 'paradeShow' && e.type !== 'pet' && e.type !== 'feed') return;
       banner.classList.toggle('zombie', zt !== null);
       banner.textContent =
         zt !== null
           ? zt
           : e.type === 'pet'
-          ? `🐾 ${e.animal}와(과) 놀았어요!`
-          : e.type === 'feed'
-            ? `🥕 ${e.animal}에게 먹이를 줬어요! (남은 먹이 ${e.left})`
-            : e.type === 'paradeShow'
-              ? '🎪 퍼레이드 공연 — 서커스 & 공주님 인사 👑'
-              : e.type === 'paradeStart'
-                ? `✨ ${e.label} 시작! ✨`
-                : '';
+            ? tr().hud.pet(e.animal)
+            : e.type === 'feed'
+              ? tr().hud.fed(e.animal, e.left)
+              : e.type === 'paradeShow'
+                ? tr().hud.paradeShow
+                : e.type === 'paradeStart'
+                  ? tr().hud.paradeStart(tr().parades[e.theme])
+                  : '';
       banner.hidden = false;
       banner.classList.remove('show');
       void banner.offsetWidth; // 애니메이션 재시작

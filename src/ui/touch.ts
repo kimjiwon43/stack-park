@@ -1,6 +1,7 @@
 // 모바일 터치 조작: 왼쪽 조이스틱 + 오른쪽 엄지 자리 행동 버튼.
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
 import { BALANCE, MATH } from '../config/balance';
+import { onLang, tr } from '../i18n';
 import { noIntent, type Intent } from '../systems/intent';
 import { bindDrag, bindTap, createButton } from './Button';
 
@@ -110,14 +111,16 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
     },
   });
 
-  const add = (key: string, label: string, opts: Parameters<typeof createButton>[2]): void => {
-    createButton(actions, label, opts).el.dataset.k = key;
+  const add = (key: 'act' | 'fire' | 'dash' | 'jump' | 'invite', opts: Parameters<typeof createButton>[2]): void => {
+    const b = createButton(actions, '', opts);
+    b.el.dataset.k = key;
+    onLang(() => b.setLabel(tr().touch[key]));
   };
-  add('act', '타기\n받기', { onTap: () => (interact = true) });
-  add('fire', '쏘기', { onHold: (held) => (fire = held) });
-  add('dash', '대시', { onTap: () => (dash = true) });
-  add('jump', '점프', { onTap: () => (jump = true) });
-  add('invite', '같이\n탈래요?', { onTap: () => (invite = true) });
+  add('act', { onTap: () => (interact = true) });
+  add('fire', { onHold: (held) => (fire = held) });
+  add('dash', { onTap: () => (dash = true) });
+  add('jump', { onTap: () => (jump = true) });
+  add('invite', { onTap: () => (invite = true) });
 
   // 더보기(⋯): 같이 타기 · 수락/거절 · 전체 보기 · 대화. 평소엔 접어 둬서 화면이 깔끔하다
   const menu = document.createElement('div');
@@ -128,18 +131,20 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
   const close = (): void => {
     menu.hidden = true;
   };
-  const item = (label: string, run: () => void): void => {
-    createButton(menu, label, {
+  const item = (key: 'accept' | 'decline' | 'overview' | 'chat', run: () => void): void => {
+    const b = createButton(menu, '', {
       onTap: () => {
         run();
         close();
       },
-    }).el.className = 'pad-btn menu-item';
+    });
+    b.el.className = 'pad-btn menu-item';
+    onLang(() => b.setLabel(tr().touch[key]));
   };
-  item('✅ 수락', () => (accept = true));
-  item('❌ 거절', () => (decline = true));
-  item('🗺 전체 보기', () => (overview = true));
-  item('💬 대화', openChat);
+  item('accept', () => (accept = true));
+  item('decline', () => (decline = true));
+  item('overview', () => (overview = true));
+  item('chat', openChat);
   pad.appendChild(menu);
 
   return {

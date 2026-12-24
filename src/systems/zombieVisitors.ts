@@ -1,4 +1,5 @@
 // 겁먹은 방문객: 좀비가 다가오면 가까운 대피소(식당·푸드트럭)로 달려가 숨는다. 잡히면 좀비가 하나 늘고, 정화되면 돌아온다.
+import { tr } from '../i18n';
 import { BALANCE } from '../config/balance';
 import { approachAngle, facingYaw } from './mathx';
 import { resolveCircles } from './collision';
@@ -81,7 +82,7 @@ export function boardEscortsToRide(z: ZombieGame, ctx: ZCtx, rideId: string, rx:
   healPlayer(z, 1);
   ctx.fx.heart(rx, ry, V.safeRideLift, true);
   ctx.emit({ type: 'rideSave', x: rx, y: ry, count, pts });
-  ctx.emit({ type: 'notice', text: `🎢 방문객 ${count}명을 놀이기구에 안전하게 태웠어요! (+${pts})` });
+  ctx.emit({ type: 'notice', text: tr().notice.escorted(count, pts) });
   return count;
 }
 
@@ -287,5 +288,5 @@ function spawnCrisis(z: ZombieGame, ctx: ZCtx, dtSec: number): void {
   vz.fleeT = 0;
   vz.shelter = nearestShelter(ctx, v.x, v.y);
   ctx.fx.puff(v.x, v.y);
-  ctx.emit({ type: 'notice', text: '🙋 위기에 빠진 방문객이 또 나타났어요! 구해 주세요' });
+  ctx.emit({ type: 'notice', text: tr().notice.newScared });
 }

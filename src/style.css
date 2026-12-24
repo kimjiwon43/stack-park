@@ -30,13 +30,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
 @keyframes bob { 50% { margin-top: -4px; } }
 
 #eaten {
-  position: absolute; top: calc(var(--safe-top) + 14px); right: 14px; padding: 4px 12px; border-radius: 999px;
+  position: absolute; top: calc(var(--safe-top) + 64px); right: 14px; padding: 4px 12px; border-radius: 999px;
   background: color-mix(in srgb, var(--ui-shade) 55%, transparent); font-size: 18px; font-style: normal;
   letter-spacing: 2px; pointer-events: none;
 }
 
 #bump {
-  position: absolute; top: calc(var(--safe-top) + 52px); right: 14px; padding: 4px 12px; border-radius: 999px;
+  position: absolute; top: calc(var(--safe-top) + 104px); right: 14px; padding: 4px 12px; border-radius: 999px;
   background: color-mix(in srgb, var(--ui-shade) 62%, transparent); font-size: 17px; font-style: normal;
   letter-spacing: 1px; pointer-events: none;
 }
@@ -252,6 +252,8 @@ body.touch #zstats { font-size: 11px; }
 body.touch #zhint { bottom: calc(176px + env(safe-area-inset-bottom)); left: 12px; transform: none; font-size: 11px; max-width: 210px; white-space: normal; border-radius: 12px; }
 body.touch #zcard { font-size: 14px; padding: 12px 16px; }
 body.touch #banner.zombie { top: calc(var(--safe-top) + 84px); font-size: 18px; }
+/* 가로 휴대폰: 소동 HUD 아래로(세로는 아래의 portrait 규칙이 정한다) */
+@media (orientation: landscape) { body.touch #banner.zombie { top: calc(var(--safe-top) + 118px); } }
 
 body.zmode #hint { display: none; }
 
@@ -296,7 +298,7 @@ body.shot #hud, body.shot #clock, body.shot .clock { display: none; }
   animation: title-pulse 1.4s ease-in-out infinite; pointer-events: auto; }
 #title .title-bottom { display: flex; flex-direction: column; align-items: center; }
 @keyframes title-pulse { 50% { transform: scale(1.07); } }
-body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title-open #zstart, body.title-open #pad, body.title-open #banner, body.title-open #names, body.title-open #say { visibility: hidden; }
+body.title-open #stampChip, body.title-open #toasts, body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title-open #zstart, body.title-open #pad, body.title-open #banner, body.title-open #names, body.title-open #say { visibility: hidden; }
 
 /* 저녁 퍼레이드 — 가장자리를 어둡게 눌러 가운데 퍼레이드가 빛나고, 로고는 위에 */
 #title { background: radial-gradient(ellipse at 50% 55%, transparent 35%, color-mix(in srgb, var(--ui-shade) 78%, transparent) 100%); }
@@ -345,10 +347,6 @@ body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title
 }
 #stick.tut-ring { border-radius: 50%; }
 
-/* 「?」 튜토리얼 다시 보기: 오른쪽 위, 점수·알림 아래 */
-#tutHelp { position: absolute; right: 14px; top: calc(var(--safe-top) + 92px); z-index: 5; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; }
-body.title-open #tutHelp, body.title-open #tutorial, body.zmode #tutHelp, body.shot #tutHelp, body.shot #tutorial { display: none; }
-
 /* 터치: 조이스틱·행동 버튼을 가리지 않게 — 가로 화면은 둘 사이, 세로 화면은 위쪽 버튼 아래 */
 @media (orientation: landscape) {
   body.touch #tutorial { left: calc(150px + env(safe-area-inset-left)); right: calc(250px + env(safe-area-inset-right)); width: auto; transform: none; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 6px 12px; animation-name: tut-in-flat; }
@@ -360,6 +358,73 @@ body.title-open #tutHelp, body.title-open #tutorial, body.zmode #tutHelp, body.s
   /* 세로 화면은 플레이어가 한가운데 있다. 안내가 가리지 않게 위쪽 버튼 바로 아래에 둔다 */
   body.touch #tutorial { top: calc(var(--safe-top) + 156px); bottom: auto; width: 92vw; padding: 8px 12px; }
   body.touch #tutorial .tut-text { font-size: 14px; }
-  body.touch #tutHelp { top: calc(var(--safe-top) + 100px); right: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { #tutorial, .tut-ring { animation: none; } .tut-ring { box-shadow: 0 0 0 3px var(--ui-cyan); } }
+
+/* ── 오른쪽 위: 스탬프북 진행 칩 + 설정 ─────────────── */
+#corner { position: absolute; right: 10px; top: calc(var(--safe-top) + 10px); display: flex; gap: 6px; z-index: 21; font-style: normal; }
+#corner .pad-btn { min-height: 44px; border-radius: 999px; }
+#stampChip { font-size: 14px; min-width: 76px; }
+#gear { width: 44px; min-width: 44px; padding: 0; font-size: 20px; }
+#stampChip.bump { animation: chip-bump 0.6s ease-out; }
+@keyframes chip-bump { 35% { transform: scale(1.3); background: var(--ui-pink); } }
+
+#toasts {
+  position: absolute; right: 10px; top: calc(var(--safe-top) + 100px); z-index: 9; max-width: min(300px, 56vw);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-style: normal;
+}
+.toast {
+  padding: 6px 12px; border-radius: 12px; font-size: 13px; line-height: 1.35; word-break: keep-all; text-align: right;
+  background: color-mix(in srgb, var(--ui-shade) 84%, transparent); box-shadow: 0 2px 0 var(--ui-shade);
+}
+.toast.stamp { border: 2px solid var(--ui-pink); font-size: 14px; }
+.toast.notice { border: 1px solid color-mix(in srgb, var(--ui-cyan) 60%, transparent); }
+.toast[hidden] { display: none; }
+.toast.show { animation: toast-in 0.28s cubic-bezier(0.2, 2, 0.4, 1) both; }
+@keyframes toast-in { from { opacity: 0; transform: scale(1.5) rotate(-6deg); } }
+
+/* ── 설정·스탬프북 창 ───────────────────────────────── */
+.panel-shade {
+  position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--safe-top) + 10px) 10px calc(10px + env(safe-area-inset-bottom)); box-sizing: border-box;
+  background: color-mix(in srgb, var(--ui-shade) 55%, transparent); font-style: normal;
+}
+.panel-shade[hidden] { display: none; }
+.panel {
+  width: min(640px, 100%); max-height: 100%; display: flex; flex-direction: column; box-sizing: border-box;
+  border-radius: 20px; border: 3px solid var(--ui-cyan); background: color-mix(in srgb, var(--ui-shade) 94%, transparent); box-shadow: 0 5px 0 var(--ui-shade);
+}
+#settings .panel { width: min(420px, 100%); }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 6px 18px; }
+.panel-title { font-size: 20px; font-weight: 900; }
+.panel-close { min-width: 44px; width: 44px; padding: 0; border-radius: 50%; }
+.panel-body { overflow-y: auto; padding: 0 16px 16px; touch-action: pan-y; overscroll-behavior: contain; min-height: 0; }
+.panel-body > * { touch-action: pan-y; }
+.panel .pad-btn.cur { background: var(--ui-cyan); color: var(--ui-shade); }
+.panel .pad-btn:disabled { opacity: 0.45; }
+
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+.set-label { font-size: 15px; }
+.set-box { display: flex; gap: 8px; margin-left: auto; }
+
+.book-progress { font-size: 15px; margin: 2px 0 4px; }
+.book-bar { height: 10px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ui-text) 20%, transparent); }
+.book-fill { height: 100%; background: var(--ui-pink); border-radius: 999px; }
+.book-group { margin: 14px 0 6px; font-size: 15px; font-weight: 900; color: var(--ui-cyan); }
+.book-grid, .book-gifts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.cell, .gift {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; text-align: center;
+  border: 2px dashed color-mix(in srgb, var(--ui-text) 25%, transparent);
+}
+.seal { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; filter: grayscale(1); opacity: 0.45; }
+.cell.got { border: 2px solid var(--ui-pink); background: color-mix(in srgb, var(--ui-pink) 16%, transparent); }
+.cell.got .seal { filter: none; opacity: 1; border: 3px double var(--ui-pink); transform: rotate(-8deg); }
+.cell-name, .gift-name { font-size: 12px; line-height: 1.3; word-break: keep-all; }
+.cell-how, .gift-lock { font-size: 11px; font-weight: 600; line-height: 1.3; opacity: 0.75; word-break: keep-all; }
+.gift-icon { font-size: 26px; }
+.gift:not(.open) .gift-icon { filter: grayscale(1); opacity: 0.45; }
+.gift.open { border: 2px solid var(--ui-cyan); }
+.gift .pad-btn { min-height: 44px; min-width: 80px; font-size: 13px; }
+body.shot #corner, body.shot #toasts { display: none; }
+/* 세로 휴대폰: 알림은 안내 말풍선(위 156px)보다 위, 시간 버튼 오른쪽 빈자리에 */
+@media (orientation: portrait) { body.touch #toasts { top: calc(var(--safe-top) + 60px); max-width: calc(100vw - 225px); } }

@@ -127,25 +127,6 @@ export const RIDE_SEAT_LAYOUT: Readonly<Record<RideKind, SeatLayout>> = {
   bumperCars: { kind: 'convoy', radius: 14, spacing: 12, layerGap: 12 },
 };
 
-/** 놀이기구 한국어 이름(안내·채팅 공용) */
-export const RIDE_LABEL: Readonly<Record<RideKind, string>> = {
-  carousel: '회전목마',
-  teacups: '찻잔',
-  chairSwing: '의자 그네',
-  starFlyer: '스타 플라이어',
-  rocketSpinner: '로켓 스피너',
-  airplaneSpinner: '회전 비행기',
-  ferris: '관람차',
-  swingShip: '바이킹 배',
-  dropTower: '드롭 타워',
-  coaster: '롤러코스터',
-  kiddieCoaster: '꼬마 코스터',
-  parkTrain: '꼬마 기차',
-  boatRide: '백조 보트',
-  bumperCars: '범퍼카',
-  waterSlide: '워터 슬라이드',
-};
-
 interface RideBase {
   readonly boardSec: number;
   readonly rideSec: number;
@@ -332,7 +313,6 @@ export interface ParadeLineupEntry {
 }
 
 export interface ParadeThemeDef {
-  readonly label: string;
   readonly lineup: readonly ParadeLineupEntry[];
   /** 저녁이 시작되고 퍼레이드가 출발하기까지(초) */
   readonly delaySec: number;
@@ -358,7 +338,16 @@ export const BALANCE = {
 
   // ── 화면 ─────────────────────────────────────────────
   view: { softUpscale: true, targetW: 440, targetH: 248, centerY: 0.54, minScale: 1 },
-  hud: { petBannerMs: 1800 },
+  hud: { petBannerMs: 1800, toastSec: 2.6 },
+
+  /** 스탬프북: 퍼레이드 관람으로 치는 거리, 반짝이 발자국 간격, 선물 모자·풍선 자리, 완성 축하 */
+  stamps: {
+    paradeNear: 90,
+    trailEverySec: 0.16,
+    hatSink: 1,
+    balloonLift: 7,
+    completeShells: 10,
+  },
 
   // ── 모바일 터치 조작 ─────────────────────────────
   /** 시작 화면: 저녁 퍼레이드를 비추는 배율 */
@@ -605,7 +594,6 @@ export const BALANCE = {
     watchRadius: 70,
     themes: {
       candy: {
-        label: '스위트 캔디 퍼레이드',
         delaySec: 6,
         repeatSec: null,
         lineup: [
@@ -622,7 +610,6 @@ export const BALANCE = {
         ],
       },
       ocean: {
-        label: '오션 드림 퍼레이드',
         delaySec: 6,
         repeatSec: null,
         lineup: [
@@ -638,7 +625,6 @@ export const BALANCE = {
         ],
       },
       electric: {
-        label: '별빛 일렉트릭 퍼레이드',
         delaySec: 6,
         repeatSec: null,
         lineup: [
@@ -884,7 +870,6 @@ export const TRACKS: Readonly<Record<TrackId, TrackDef>> = {
 // ── 동물 목장(울타리 안 동물 구경) ─────────────────────
 export interface ZooAnimalDef {
   readonly id: string;
-  readonly label: string;
   readonly model: ModelId;
   readonly x: number;
   readonly y: number;
@@ -894,7 +879,6 @@ export interface ZooAnimalDef {
 /** 울타리 밖 관람 지점(동물과 놀기) */
 export interface ZooSpotDef {
   readonly id: string;
-  readonly label: string;
   readonly x: number;
   readonly y: number;
   readonly reach: number;
@@ -905,9 +889,9 @@ export const ZOO = {
   fence: { x0: 648, y0: 716, x1: 818, y1: 826, step: 12, r: 4, gateX: 733, gateHalf: 16 },
   /** 동물이 서 있는 자리(우리 안) */
   animals: [
-    { id: 'animalDeer', label: '사슴', model: 'deer', x: 678, y: 760, yaw: 0 },
-    { id: 'animalSheep', label: '양', model: 'sheep', x: 734, y: 786, yaw: -0.4 },
-    { id: 'animalGoat', label: '염소', model: 'goat', x: 788, y: 754, yaw: 0.5 },
+    { id: 'animalDeer', model: 'deer', x: 678, y: 760, yaw: 0 },
+    { id: 'animalSheep', model: 'sheep', x: 734, y: 786, yaw: -0.4 },
+    { id: 'animalGoat', model: 'goat', x: 788, y: 754, yaw: 0.5 },
   ] as readonly ZooAnimalDef[],
   /** 우리 안 동물과 먹이를 주는 거리 */
   animalReach: 30,
@@ -916,9 +900,9 @@ export const ZOO = {
   feedPerVisit: 5,
   /** 울타리 바로 밖 관람 지점 */
   spots: [
-    { id: 'zooDeer', label: '사슴', x: 678, y: 840, reach: 26 },
-    { id: 'zooSheep', label: '양', x: 734, y: 840, reach: 26 },
-    { id: 'zooGoat', label: '염소', x: 788, y: 840, reach: 26 },
+    { id: 'zooDeer', x: 678, y: 840, reach: 26 },
+    { id: 'zooSheep', x: 734, y: 840, reach: 26 },
+    { id: 'zooGoat', x: 788, y: 840, reach: 26 },
   ] as readonly ZooSpotDef[],
 } as const;
 
@@ -926,7 +910,6 @@ export const ZOO = {
 export interface FoodItemDef {
   /** 모델 id — 접시·음식 모델을 그대로 쓴다 */
   readonly model: ModelId;
-  readonly name: string;
   readonly icon: string;
   /** 접시 요리인가(식당) / 손에 드는 음식인가(푸드트럭) */
   readonly plate: boolean;
@@ -935,7 +918,6 @@ export interface FoodItemDef {
 export interface FoodSpotDef {
   readonly id: string;
   readonly kind: FoodSpotKind;
-  readonly label: string;
   /** 상호작용 지점(카운터 앞·창구 앞·테이블 옆) */
   readonly x: number;
   readonly y: number;
@@ -947,46 +929,46 @@ export interface FoodSpotDef {
 }
 
 const F = BALANCE.food;
-const plate = (model: ModelId, name: string, icon: string): FoodItemDef => ({ model, name, icon, plate: true });
-const hand = (model: ModelId, name: string, icon: string): FoodItemDef => ({ model, name, icon, plate: false });
+const plate = (model: ModelId, icon: string): FoodItemDef => ({ model, icon, plate: true });
+const hand = (model: ModelId, icon: string): FoodItemDef => ({ model, icon, plate: false });
 
 /** 음식 상호작용 지점 전체(LANDS.md: 식당 4 · 푸드트럭 6 · 피크닉 테이블) */
 export const FOOD_SPOTS: readonly FoodSpotDef[] = [
   // ── 식당 4곳: 카운터에서 주문하면 가까운 테라스 테이블에 앉는다 ──
   {
-    id: 'cakeCafeCounter', kind: 'cafe', label: '케이크 카페', x: 342, y: 640, reach: F.reachCafe,
+    id: 'cakeCafeCounter', kind: 'cafe', x: 342, y: 640, reach: F.reachCafe,
     seat: { x: 360, y: 667, yaw: Math.PI },
-    menu: [plate('plateCake', '딸기 케이크', '🍰'), plate('plateParfait', '과일 파르페', '🍨')],
+    menu: [plate('plateCake', '🍰'), plate('plateParfait', '🍨')],
   },
   {
-    id: 'neonDinerCounter', kind: 'cafe', label: '레트로 다이너', x: 820, y: 598, reach: F.reachCafe,
+    id: 'neonDinerCounter', kind: 'cafe', x: 820, y: 598, reach: F.reachCafe,
     seat: { x: 790, y: 607, yaw: Math.PI },
-    menu: [plate('plateBurgerSet', '버거 세트', '🍔'), plate('plateMilkshake', '밀크셰이크', '🥤')],
+    menu: [plate('plateBurgerSet', '🍔'), plate('plateMilkshake', '🥤')],
   },
   {
-    id: 'shellGrillCounter', kind: 'cafe', label: '조개 그릴', x: 390, y: 344, reach: F.reachCafe,
+    id: 'shellGrillCounter', kind: 'cafe', x: 390, y: 344, reach: F.reachCafe,
     seat: { x: 430, y: 347, yaw: Math.PI },
-    menu: [plate('plateShrimp', '새우 구이', '🍤'), plate('plateClam', '조개 구이', '🦪')],
+    menu: [plate('plateShrimp', '🍤'), plate('plateClam', '🦪')],
   },
   {
-    id: 'mushroomTeaCounter', kind: 'cafe', label: '버섯 찻집', x: 278, y: 380, reach: F.reachCafe,
+    id: 'mushroomTeaCounter', kind: 'cafe', x: 278, y: 380, reach: F.reachCafe,
     seat: { x: 270, y: 397, yaw: Math.PI },
-    menu: [plate('plateTea', '버섯 차', '🍵'), plate('plateMushroomPie', '버섯 파이', '🥧')],
+    menu: [plate('plateTea', '🍵'), plate('plateMushroomPie', '🥧')],
   },
   // ── 푸드트럭 6대: 창구에서 사서 손에 들고 다닌다 ──
-  { id: 'burgerTruckWindow', kind: 'truck', label: '버거 트럭', x: 418, y: 690, reach: F.reachTruck, menu: [hand('burger', '버거', '🍔'), hand('taco', '타코', '🌮')] },
-  { id: 'bobaTruckWindow', kind: 'truck', label: '버블티 트럭', x: 418, y: 760, reach: F.reachTruck, menu: [hand('bobaTea', '버블티', '🧋'), hand('iceCreamCone', '아이스크림', '🍦')] },
-  { id: 'crepeTruckWindow', kind: 'truck', label: '크레페 트럭', x: 418, y: 830, reach: F.reachTruck, menu: [hand('crepe', '크레페', '🥞'), hand('donut', '도넛', '🍩')] },
-  { id: 'churroTruckWindow', kind: 'truck', label: '츄러스 트럭', x: 582, y: 690, reach: F.reachTruck, menu: [hand('churro', '츄러스', '🥖'), hand('popcorn', '팝콘', '🍿')] },
-  { id: 'hotdogTruckWindow', kind: 'truck', label: '핫도그 트럭', x: 582, y: 760, reach: F.reachTruck, menu: [hand('hotdog', '핫도그', '🌭')] },
-  { id: 'takoyakiTruckWindow', kind: 'truck', label: '타코야키 트럭', x: 582, y: 830, reach: F.reachTruck, menu: [hand('takoyaki', '타코야키', '🐙')] },
+  { id: 'burgerTruckWindow', kind: 'truck', x: 418, y: 690, reach: F.reachTruck, menu: [hand('burger', '🍔'), hand('taco', '🌮')] },
+  { id: 'bobaTruckWindow', kind: 'truck', x: 418, y: 760, reach: F.reachTruck, menu: [hand('bobaTea', '🧋'), hand('iceCreamCone', '🍦')] },
+  { id: 'crepeTruckWindow', kind: 'truck', x: 418, y: 830, reach: F.reachTruck, menu: [hand('crepe', '🥞'), hand('donut', '🍩')] },
+  { id: 'churroTruckWindow', kind: 'truck', x: 582, y: 690, reach: F.reachTruck, menu: [hand('churro', '🥖'), hand('popcorn', '🍿')] },
+  { id: 'hotdogTruckWindow', kind: 'truck', x: 582, y: 760, reach: F.reachTruck, menu: [hand('hotdog', '🌭')] },
+  { id: 'takoyakiTruckWindow', kind: 'truck', x: 582, y: 830, reach: F.reachTruck, menu: [hand('takoyaki', '🐙')] },
   // ── 피크닉 테이블 6곳: 손에 든 음식을 여기서 먹는다 ──
-  { id: 'picnic1Seat', kind: 'picnic', label: '피크닉 테이블', x: 470, y: 710, reach: F.reachPicnic, seat: { x: 470, y: 707, yaw: Math.PI } },
-  { id: 'picnic2Seat', kind: 'picnic', label: '피크닉 테이블', x: 530, y: 710, reach: F.reachPicnic, seat: { x: 530, y: 707, yaw: Math.PI } },
-  { id: 'picnic3Seat', kind: 'picnic', label: '피크닉 테이블', x: 470, y: 782, reach: F.reachPicnic, seat: { x: 470, y: 779, yaw: Math.PI } },
-  { id: 'picnic4Seat', kind: 'picnic', label: '피크닉 테이블', x: 530, y: 782, reach: F.reachPicnic, seat: { x: 530, y: 779, yaw: Math.PI } },
-  { id: 'picnic5Seat', kind: 'picnic', label: '피크닉 테이블', x: 470, y: 854, reach: F.reachPicnic, seat: { x: 470, y: 851, yaw: Math.PI } },
-  { id: 'picnic6Seat', kind: 'picnic', label: '피크닉 테이블', x: 530, y: 854, reach: F.reachPicnic, seat: { x: 530, y: 851, yaw: Math.PI } },
+  { id: 'picnic1Seat', kind: 'picnic', x: 470, y: 710, reach: F.reachPicnic, seat: { x: 470, y: 707, yaw: Math.PI } },
+  { id: 'picnic2Seat', kind: 'picnic', x: 530, y: 710, reach: F.reachPicnic, seat: { x: 530, y: 707, yaw: Math.PI } },
+  { id: 'picnic3Seat', kind: 'picnic', x: 470, y: 782, reach: F.reachPicnic, seat: { x: 470, y: 779, yaw: Math.PI } },
+  { id: 'picnic4Seat', kind: 'picnic', x: 530, y: 782, reach: F.reachPicnic, seat: { x: 530, y: 779, yaw: Math.PI } },
+  { id: 'picnic5Seat', kind: 'picnic', x: 470, y: 854, reach: F.reachPicnic, seat: { x: 470, y: 851, yaw: Math.PI } },
+  { id: 'picnic6Seat', kind: 'picnic', x: 530, y: 854, reach: F.reachPicnic, seat: { x: 530, y: 851, yaw: Math.PI } },
 ];
 
 export type ToneId = 'hub' | 'candy' | 'neon' | 'deck' | 'moss' | 'street';

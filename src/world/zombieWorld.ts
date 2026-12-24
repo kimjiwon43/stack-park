@@ -2,6 +2,7 @@
 // Game 타입만 가져온다(순환 import 방지) — game.ts 의 함수는 부르지 않는다.
 import { BALANCE, FOOD_SPOTS, LAYOUT, MATH, type RideKind } from '../config/balance';
 import { PALETTE } from '../config/palette';
+import { tr } from '../i18n';
 import type { ModelId } from '../models';
 import { queueFinale } from '../systems/fireworks';
 import { pop, spawn } from '../systems/particles';
@@ -96,7 +97,7 @@ export function endZombieRun(g: Game): void {
 /** T(시간 건너뛰기): 소동 중에는 막는다. 막았으면 true */
 export function blockSkip(g: Game): boolean {
   if (!zombieOn(g)) return false;
-  g.events.push({ type: 'notice', text: '한밤의 소동 중에는 시간을 건너뛸 수 없어요 · 새벽까지 버텨요!' });
+  g.events.push({ type: 'notice', text: tr().notice.noSkip });
   return true;
 }
 
@@ -136,11 +137,11 @@ export function zombieInteract(g: Game): boolean {
     const food = p.held[i] as string;
     p.held.splice(i, 1);
     pop(g.particles, g.rng, 'heart', PALETTE.fxHeart, p.x, p.y, p.lift);
-    g.events.push({ type: 'eat', food, x: p.x, y: p.y });
+    g.events.push({ type: 'eat', food: tr().foods[food] ?? food, plate: false, x: p.x, y: p.y });
     return true;
   }
   if (near && (near.kind === 'cafe' || near.kind === 'picnic')) {
-    g.events.push({ type: 'notice', text: '한밤에는 앉아서 먹을 수 없어요 · 트럭 음식을 들고 Space 로 바로 먹어요' });
+    g.events.push({ type: 'notice', text: tr().notice.noSitAtNight });
     return true;
   }
   return false;

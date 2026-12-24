@@ -18,8 +18,19 @@ import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import type { Phase } from './systems/dayCycle';
 import { beginTitleScene, createGame, drainEvents, endTitleScene, updateGame, type GameEvent } from './world/game';
 import { connectOnline } from './net/online';
+import { LANG_STORAGE, detectLang, onLang, setLang, tr } from './i18n';
+import { panelOpen } from './ui/panel';
+import { createSettings } from './ui/settings';
+import { createStampBook } from './ui/stampBook';
+import { createToasts } from './ui/toasts';
 
 export function boot(): void {
+  const query = new URLSearchParams(window.location.search);
+  setLang(detectLang(query.get('lang'), localStorage.getItem(LANG_STORAGE.key), navigator.language));
+  onLang(() => {
+    document.documentElement.lang = tr().code;
+    document.title = tr().docTitle;
+  });
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game 캔버스 없음');
   const renderer = new Renderer(canvas);
@@ -39,7 +50,11 @@ export function boot(): void {
   const app = document.getElementById('app') ?? document.body;
   const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
   document.body.classList.toggle('touch', touch !== null);
-  const hud = createHud();
+  const toasts = createToasts(app);
+  const hud = createHud(toasts);
+  const corner = document.createElement('div');
+  corner.id = 'corner';
+  app.appendChild(corner);
   const timeSel = createTimeSelect(app);
   const promptEl = document.getElementById('prompt');
   if (touch && promptEl) touch.attachPrompt(promptEl);
@@ -53,6 +68,18 @@ export function boot(): void {
   bus.on('*', (e) => tutorial.onEvent(e));
   const audioFrame = linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
+  const book = createStampBook(app, corner, { game, toasts, sfx: (k) => audio.sfx(k) });
+  bus.on('*', (e) => book.onEvent(e));
+  const settings = createSettings(app, corner, {
+    muted: () => audio.isMuted(),
+    toggleMute: () => void audio.toggleMute(),
+    canReplay: () => game.zombie.flow.mode === 'off' && !game.netOn && !document.body.classList.contains('title-open'),
+    replay: () => tutorial.replay(),
+    click: () => {
+      audio.unlock();
+      audio.sfx('uiTap');
+    },
+  });
   let mouseFire = false;
   bindHold(canvas, (held) => {
     if (held) audio.unlock();
@@ -101,7 +128,10 @@ export function boot(): void {
 
   const frame = (ts: number): void => {
     if (last < 0) last = ts;
-    const dtMs = clock.tick(ts - last, !paused);
+    // 설정·스탬프북이 열려 있는 동안은 게임이 멈춘다(온라인은 남들이 기다리므로 계속 흐른다)
+    const held = panelOpen() && !game.netOn;
+    const rawMs = ts - last;
+    const dtMs = clock.tick(rawMs, !paused && !held);
     last = ts;
     const dtSec = dtMs * BALANCE.time.msToSec;
     const touchIntent = touch ? touch.read() : null;
@@ -115,8 +145,13 @@ export function boot(): void {
     const live = titleOpen ? noIntent() : merged;
     const raw = picked ? { ...live, phase: picked } : live;
     timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
-    updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
-    tutorial.update(game, dtSec);
+    if (!held) {
+      updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
+      tutorial.update(game, dtSec);
+      book.update(game);
+    }
+    settings.update();
+    toasts.update(Math.min(rawMs, BALANCE.clock.maxDeltaMs) * BALANCE.time.msToSec);
     net.update(dtSec);
     if (adGate.step(game.zombie.flow.mode, Date.now())) void window.oneStoreAd?.().then((ok) => ok && adGate.shown(Date.now()));
     if (game.threat !== lastThreat) {

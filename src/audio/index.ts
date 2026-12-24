@@ -33,6 +33,7 @@ export interface Audio {
   setPaused(p: boolean): void;
   /** M 키. 돌려주는 값: 음소거 상태가 되었는가 */
   toggleMute(): boolean;
+  isMuted(): boolean;
 }
 
 export function createAudio(): Audio {
@@ -83,6 +84,7 @@ export function createAudio(): Audio {
       if (p) engine.suspend();
       else engine.resume();
     },
+    isMuted: () => muted,
     toggleMute() {
       muted = !muted;
       engine?.setMuted(muted);

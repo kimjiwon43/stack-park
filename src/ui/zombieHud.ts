@@ -1,5 +1,6 @@
 // 한밤의 소동 HUD(DOM): 하트·새벽까지 진행 바(+파)·정화/구한 방문객/충전된 기구·힌트 한 줄·기절 카드·새벽 결과 카드·피격 번쩍임·대피소 말풍선.
-import { BALANCE, RIDE_LABEL } from '../config/balance';
+import { BALANCE } from '../config/balance';
+import { onLang, tr } from '../i18n';
 import { PALETTE } from '../config/palette';
 import type { Renderer } from '../render/renderer';
 import { MODELS } from '../models';
@@ -26,8 +27,6 @@ export interface ZombieHud {
   /** 월드 공간 플로팅 팝업(+100 · ★ CRIT! · 🍬 3연발 등) 생성 */
   onEvent(e: GameEvent): void;
 }
-
-const WAVE_LABEL = ['', '1파', '2파', '3파', '보스'];
 
 export function createZombieHud(app: HTMLElement): ZombieHud {
   const root = document.documentElement.style;
@@ -64,7 +63,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
   const bossWrap = div('zboss');
   bossWrap.hidden = true;
   const bossTitle = div('zbossTitle');
-  bossTitle.textContent = '🧸 거대 곰 인형 좀비';
+  onLang(() => (bossTitle.textContent = tr().zombie.boss));
   const bossBar = div('zbossBar');
   const bossFill = div('zbossFill');
   bossBar.appendChild(bossFill);
@@ -76,7 +75,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
   let latestGame: Game | null = null;
   // 한밤의 소동 버튼: 꺼져 있으면 시작, 켜져 있으면 게이지 패널을 숨기거나 다시 보여 준다(화면을 덜 가리게)
   let gaugeHidden = false;
-  const startBtn = createButton(app, '🧟 한밤의 소동', {
+  const startBtn = createButton(app, '', {
     onTap: () => {
       if (latestGame) {
         if (latestGame.zombie.flow.mode === 'off') startZombieNow(latestGame);
@@ -146,7 +145,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       } else if (e.type === 'crit') {
         pushPopup(e.x, e.y, '★ CRIT!', 'crit');
       } else if (e.type === 'pickup' && e.x !== undefined && e.y !== undefined) {
-        const lbl = e.kind === 'spread' ? '🍬 3연발!' : e.kind === 'speed' ? '🎈 스피드!' : '🍦 회복!';
+        const lbl = e.kind === 'spread' ? tr().zombie.popSpread : e.kind === 'speed' ? tr().zombie.popSpeed : tr().zombie.popHeal;
         pushPopup(e.x, e.y, lbl, 'item');
       } else if (e.type === 'relight' && e.x !== undefined && e.y !== undefined) {
         pushPopup(e.x, e.y, `💡 +${Z.score.relight}`, 'crit');
@@ -155,25 +154,20 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       } else if (e.type === 'fever' && e.x !== undefined && e.y !== undefined) {
         pushPopup(e.x, e.y, '🌟 FEVER!', 'crit');
       } else if (e.type === 'rescue') {
-        pushPopup(e.x, e.y, '💛 구출! 놀이기구로!', 'item');
+        pushPopup(e.x, e.y, tr().zombie.popRescue, 'item');
       } else if (e.type === 'rideSave') {
-        pushPopup(e.x, e.y, `🎢 탑승 대피! +${e.pts}`, 'crit');
+        pushPopup(e.x, e.y, tr().zombie.popRideSave(e.pts), 'crit');
       }
     },
     bannerText(e) {
-      if (e.type === 'zombieStart') return '🧟 한밤의 소동!';
-      if (e.type === 'waveStart') return `🌙 ${e.wave}파 시작!`;
-      if (e.type === 'bossSpawn') return '🧸 거대 곰 인형 좀비 등장!';
-      if (e.type === 'dawn') return '☀ 새벽이 밝았어요';
-      if (e.type === 'ultimate') return `⚡ ${RIDE_LABEL[e.ride]} 정화 파동 탑승!`;
-      if (e.type === 'fever') return '🌟 시티팝 피버 타임!';
-      if (e.type === 'twist') {
-        return e.kind === 'shower'
-          ? '🌟 돌발 이벤트: 럭키 별사탕 비! (기구 충전 UP)'
-          : e.kind === 'rush'
-            ? '🎪 돌발 이벤트: 깜짝 폭탄·고양이 좀비 러시!'
-            : '⚡ 돌발 이벤트: 네온 블랙아웃! (가로등 재점화 주의)';
-      }
+      const s = tr().zombie;
+      if (e.type === 'zombieStart') return s.bannerStart;
+      if (e.type === 'waveStart') return s.bannerWave(e.wave);
+      if (e.type === 'bossSpawn') return s.bannerBoss;
+      if (e.type === 'dawn') return s.bannerDawn;
+      if (e.type === 'ultimate') return s.bannerUlt(tr().rides[e.ride]);
+      if (e.type === 'fever') return s.bannerFever;
+      if (e.type === 'twist') return e.kind === 'shower' ? s.twistShower : e.kind === 'rush' ? s.twistRush : s.twistBlackout;
       return null;
     },
     update(g, r) {
@@ -184,8 +178,8 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       if (!on) gaugeHidden = false;
       hud.hidden = !on || gaugeHidden;
       startBtn.setHidden(g.netOn);
-      startBtn.setLabel(!on ? '🧟 한밤의 소동' : gaugeHidden ? '🧟 게이지 보기' : '🧟 게이지 숨기기');
-      hint.hidden = !on || mode === 'dawn';
+      startBtn.setLabel(!on ? tr().zombie.start : gaugeHidden ? tr().zombie.showGauge : tr().zombie.hideGauge);
+      if (!on) hint.hidden = true;
       document.body.classList.toggle('zmode', on); // 소동 중에는 기본 조작 힌트를 숨겨 겹치지 않게
       flash.style.opacity = on && z.fighter.hurtFlashT > 0 ? String(Math.min(1, z.fighter.hurtFlashT / Z.player.hurtFlashSec) * Z.fx.flashMax) : '0';
       feverEdge.classList.toggle('on', on && z.fighter.feverT > 0);
@@ -226,7 +220,8 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       fill.style.width = `${prog * Z.hud.percent}%`;
       const boss = z.flow.t >= Z.bossAtSec && mode === 'night';
       fill.classList.toggle('boss', boss);
-      const wl = mode === 'warning' ? '경고!' : mode === 'dawn' ? '새벽' : (WAVE_LABEL[waveAt(z.flow.t).id] ?? '');
+      const Zt = tr().zombie;
+      const wl = mode === 'warning' ? Zt.warn : mode === 'dawn' ? Zt.dawnShort : (Zt.waves[waveAt(z.flow.t).id] ?? '');
       waveSig = setText(waveLabel, waveSig, wl);
       // 숫자들
       const st = `🏆 ${z.stats.score.toLocaleString()}  ✨ ${z.stats.purified}  🙋 ${savedCount(z)}/${scaredTotal(z)}  ⚡ ${readyCount(z)}`;
@@ -235,10 +230,11 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       // 대시 & 버프 칩
       const f = z.fighter;
       const parts: string[] = [];
-      parts.push(f.dashCd <= 0 ? '⚡ 대시 준비 [Shift]' : `⚡ 대시 ${f.dashCd.toFixed(1)}s`);
-      if (f.feverT > 0) parts.push(`🌟 피버 ${Math.ceil(f.feverT)}s`);
-      if (f.spreadT > 0) parts.push(`🍬 3연발 ${Math.ceil(f.spreadT)}s`);
-      if (f.speedT > 0) parts.push(`🎈 스피드 ${Math.ceil(f.speedT)}s`);
+      const touchUi = document.body.classList.contains('touch');
+      parts.push(f.dashCd <= 0 ? (touchUi ? Zt.dashReadyTouch : Zt.dashReady) : Zt.dashCd(f.dashCd.toFixed(1)));
+      if (f.feverT > 0) parts.push(Zt.fever(Math.ceil(f.feverT)));
+      if (f.spreadT > 0) parts.push(Zt.spread(Math.ceil(f.spreadT)));
+      if (f.speedT > 0) parts.push(Zt.speed(Math.ceil(f.speedT)));
       buffsSig = setText(buffs, buffsSig, parts.join('  ·  '));
 
       // 보스 체력바
@@ -251,7 +247,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       }
 
       // 콤보 / 피버 배지
-      const cTxt = f.feverT > 0 ? `🌟 FEVER! ${z.stats.combo} COMBO` : z.stats.combo > 1 ? `🔥 ${z.stats.combo} COMBO` : '';
+      const cTxt = f.feverT > 0 ? Zt.comboFever(z.stats.combo) : z.stats.combo > 1 ? Zt.combo(z.stats.combo) : '';
       if (cTxt !== comboSig) {
         comboSig = cTxt;
         combo.textContent = cTxt;
@@ -259,18 +255,11 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
         combo.classList.toggle('fever', f.feverT > 0);
       }
 
-      // 힌트 한 줄
-      const first = z.flow.runs <= 1 && z.flow.t < Z.hint.firstSec && mode === 'night';
+      // 힌트 한 줄: 시작할 때와 첫 판 초반에만 길게 보여 주고 치운다(화면을 덜 가리게)
       const touch = document.body.classList.contains('touch');
-      const ht = touch
-        ? mode === 'warning'
-          ? '🧟 곧 좀비가 출몰해요! 오른쪽 「쏘기」를 누르고 있는 동안 별사탕이 나가요'
-          : '쏘기 꾹: 별사탕 · 대시 · ⚡충전된 놀이기구에서 타기: 정화 파동 · 위기 방문객에게 다가가면 구출'
-        : mode === 'warning'
-          ? '🧟 곧 좀비가 출몰해요! 클릭 / X / K 로 별사탕을 쏴요 — 가만히 있으면 쏘지 않아요!'
-          : first
-            ? '클릭 / X / K: 별사탕 발사 · Shift: 대시 · ⚡충전된 놀이기구 Space: 정화 파동 탑승 · 위기 방문객 구출!'
-            : '클릭/X/K 발사 · Shift 대시 · ⚡놀이기구 Space: 정화 파동 탑승 · 꺼진 가로등 Space: 재점화';
+      const early = mode === 'warning' || (z.flow.runs <= 1 && z.flow.t < Z.hint.firstSec);
+      hint.hidden = !early || mode === 'dawn';
+      const ht = touch ? (mode === 'warning' ? Zt.hintWarnTouch : Zt.hintTouch) : mode === 'warning' ? Zt.hintWarn : Zt.hint;
       hintSig = setText(hint, hintSig, ht);
 
       // 카드: 기절 / 새벽 결과
@@ -278,10 +267,10 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       if (mode === 'dawn' && z.result && z.flow.t >= Z.dawn.cardAfterSec) {
         const res = z.result;
         const stars = Array.from({ length: Z.result.starAt.length + 1 }, (_, i) => `<span class="${i < res.stars ? 'on' : ''}">★</span>`).join('');
-        const dismiss = z.flow.t >= Z.dawn.cardMinSec ? (document.body.classList.contains('touch') ? '타기 버튼' : 'Space') + ': 낮으로 돌아가기' : '';
-        ct = `<b>☀ 새벽이 밝았어요</b><div class="zstars">${stars}</div><div>구한 방문객 ${res.saved}/${res.total} · 정화 ${res.purified} · 기절 ${res.faints}회${res.bossDown ? ' · 보스 정복!' : ''}</div><small>${dismiss}</small>`;
+        const dismiss = z.flow.t >= Z.dawn.cardMinSec ? (touch ? Zt.cardBackTouch : Zt.cardBack) : '';
+        ct = `<b>${Zt.cardTitle}</b><div class="zstars">${stars}</div><div>${Zt.cardStats(res.saved, res.total, res.purified, res.faints, res.bossDown)}</div><small>${dismiss}</small>`;
       } else if (z.fighter.faintT > 0) {
-        ct = `<b>😵 기절!</b><div>${Math.ceil(z.fighter.faintT)}초 뒤 정문 앞에서 일어나요</div>`;
+        ct = `<b>${Zt.faintTitle}</b><div>${Zt.faintBody(Math.ceil(z.fighter.faintT))}</div>`;
       }
       if (ct !== cardSig) {
         cardSig = ct;
@@ -309,9 +298,9 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       z.vis.forEach((vz, i) => {
         const v = g.visitors[i];
         if (vz.state === 'hidden') counts.set(vz.shelter, (counts.get(vz.shelter) ?? 0) + 1);
-        else if (vz.state === 'flee' && v) put(v.x, v.y, playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, '🆘 도와줘요!');
-        else if (vz.state === 'escort' && v) put(v.x, v.y, playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, '💛 놀이기구로!');
-        else if (vz.state === 'safeRide' && v) put(v.x, v.y, Z.visitors.safeRideLift + playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, '🎉 안전!');
+        else if (vz.state === 'flee' && v) put(v.x, v.y, playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, Zt.helpShout);
+        else if (vz.state === 'escort' && v) put(v.x, v.y, playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, Zt.toRide);
+        else if (vz.state === 'safeRide' && v) put(v.x, v.y, Z.visitors.safeRideLift + playerH + Z.visitors.bubbleLift * BALANCE.render.layerStep, Zt.safe);
       });
       for (const [si, c] of counts) {
         const s = SHELTERS[si];

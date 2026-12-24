@@ -1,8 +1,9 @@
-// 튜토리얼: 플레이 속 단계식 안내(tutorial-required). 하단 띠(말풍선) + 단계 점 + 건너뛰기 + 깜빡이는 링 + 「?」 다시 보기.
+// 튜토리얼: 플레이 속 단계식 안내(tutorial-required). 하단 띠(말풍선) + 단계 점 + 건너뛰기 + 깜빡이는 링. 다시 보기는 설정 창.
 // 게임은 멈추지 않는다. 완료는 게임 이벤트(bus)·이동 거리로 판정한다. 첫 실행에만 자동 시작하고, 끝내거나 건너뛰면 저장한다(G-16).
 // 위쪽은 순수 상태 기계(테스트 대상), 아래쪽이 DOM. 탭·클릭은 Button.ts 만 받는다(G-11), 색은 CSS 변수만(G-07).
-import { BALANCE, RIDE_LABEL } from '../config/balance';
-import { TUTORIAL_STEPS, TUTORIAL_TEXT, type TutorialStep } from '../config/tutorial';
+import { BALANCE } from '../config/balance';
+import { TUTORIAL_STEPS, type TutorialStep } from '../config/tutorial';
+import { onLang, tr } from '../i18n';
 import type { Game, GameEvent, RideState } from '../world/game';
 import { createButton, type PadButton } from './Button';
 
@@ -100,7 +101,7 @@ export function rideGuide(px: number, py: number, yaw: number, rides: readonly P
     }
   }
   if (!best) return null;
-  return { label: RIDE_LABEL[best.kind], rad: Math.atan2(best.x - px, py - best.y) - yaw };
+  return { label: tr().rides[best.kind], rad: Math.atan2(best.x - px, py - best.y) - yaw };
 }
 
 // ── DOM ────────────────────────────────────────────
@@ -108,7 +109,7 @@ export function rideGuide(px: number, py: number, yaw: number, rides: readonly P
 export interface Tutorial {
   /** 플레이가 시작됐다(타이틀을 닫은 뒤). 첫 실행이면 튜토리얼 시작, 아니면 「?」 만 보인다 */
   begin(): void;
-  /** 「?」: 처음부터 다시 */
+  /** 설정의 「다시 보기」: 처음부터 */
   replay(): void;
   /** 게임 이벤트(bus '*') */
   onEvent(e: GameEvent): void;
@@ -163,20 +164,15 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
     render();
   };
   const click = (): void => opts.onClick?.();
-  const skipBtn: PadButton = createButton(row, TUTORIAL_TEXT.skip, { onTap: () => { click(); finish(); } }, 'small');
+  const skipBtn: PadButton = createButton(row, '', { onTap: () => { click(); finish(); } }, 'small');
   skipBtn.el.classList.add('tut-skip');
-  const okBtn: PadButton = createButton(row, TUTORIAL_TEXT.next, {
+  const okBtn: PadButton = createButton(row, '', {
     onTap: () => {
       click();
       if (run && feedTap(run)) render();
     },
   }, 'small');
   okBtn.el.classList.add('tut-ok');
-  const helpBtn: PadButton = createButton(root, TUTORIAL_TEXT.replayMark, { onTap: () => { click(); api.replay(); } }, 'small');
-  helpBtn.el.id = 'tutHelp';
-  helpBtn.el.title = TUTORIAL_TEXT.replay;
-  helpBtn.el.setAttribute('aria-label', TUTORIAL_TEXT.replay);
-  helpBtn.el.hidden = true;
 
   const setRings = (selector: string | null): void => {
     for (const el of ringed) el.classList.remove('tut-ring');
@@ -186,7 +182,6 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
 
   function render(): void {
     const shown = run !== null && !suppressed;
-    helpBtn.setHidden(!ready || suppressed || shown);
     const step = run ? currentStep(run) : null;
     const key = `${shown}|${run?.index ?? -1}|${(run?.celebrate ?? 0) > 0}`;
     if (key === sig) return;
@@ -201,14 +196,14 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
     box.classList.toggle('celebrate', step === null);
     if (step) {
       dots.textContent = TUTORIAL_STEPS.map((_, i) => (i < at ? '●' : i === at ? '◉' : '○')).join(' ');
-      dots.setAttribute('aria-label', TUTORIAL_TEXT.stepOf(at + 1, total));
-      text.textContent = step.text[mode];
+      dots.setAttribute('aria-label', tr().tutorial.stepOf(at + 1, total));
+      text.textContent = tr().tutorial.steps[step.id][mode];
       okBtn.setHidden(step.done.kind !== 'tap');
       skipBtn.setHidden(false);
       setRings(step.focus[mode]);
     } else {
       dots.textContent = TUTORIAL_STEPS.map(() => '●').join(' ');
-      text.textContent = TUTORIAL_TEXT.finish;
+      text.textContent = tr().tutorial.finish;
       okBtn.setHidden(true);
       skipBtn.setHidden(true);
       setRings(null);
@@ -249,7 +244,7 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
       guide.hidden = near === null;
       if (near) {
         arrow.style.transform = `rotate(${near.rad}rad)`;
-        guideText.textContent = TUTORIAL_TEXT.nearRide(near.label);
+        guideText.textContent = tr().tutorial.nearRide(near.label);
       }
       lastX = g.player.x;
       lastY = g.player.y;
@@ -260,5 +255,11 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
     },
     active: () => run !== null && !suppressed,
   };
+  onLang(() => {
+    skipBtn.setLabel(tr().tutorial.skip);
+    okBtn.setLabel(tr().tutorial.next);
+    sig = '';
+    render();
+  });
   return api;
 }

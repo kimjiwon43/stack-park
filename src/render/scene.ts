@@ -244,6 +244,26 @@ export function collectItems(g: Game, list: ItemList): void {
     pl.ay = ride.y;
     pl.bias = MATH.half;
   }
+  // 스탬프북 선물: 머리 위 모자 · 그 위에 떠 있는 별 풍선
+  const headH = (MODELS.player.frames[0]?.h ?? 0) * pl.sz;
+  const S = BALANCE.stamps;
+  const wear = (model: ModelId, x: number, y: number, lift: number, bias: number): void => {
+    const w = list.push(model, x, y, p.yaw);
+    w.lift = lift;
+    w.ax = pl.ax;
+    w.ay = pl.ay;
+    w.bias = pl.bias + bias;
+    w.shadow = 0;
+    w.ghost = true;
+    w.lx = pl.lx;
+    w.ly = pl.ly;
+  };
+  if (g.look.hat) wear(g.look.hat === 'crown' ? 'crown' : 'partyHat', p.x, p.y, pl.lift + headH - S.hatSink, MATH.half);
+  if (g.look.balloon) {
+    // 모자 위쪽에 띄운다(카메라를 돌려도 얼굴을 가리지 않는다)
+    const bob = Math.sin(t * BALANCE.render.held.swayHz) * BALANCE.render.held.sway;
+    wear('starBalloon', p.x, p.y, pl.lift + headH + S.balloonLift + bob * S.balloonLift, MATH.half);
+  }
   // 양손에 든 것(풍선·솜사탕 등) — 첫 번째는 오른손, 두 번째는 왼손
   p.held.forEach((item, i) => {
     const side = i === 0 ? 1 : -1;
