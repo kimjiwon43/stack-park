@@ -1,9 +1,9 @@
 // 튜토리얼: 플레이 속 단계식 안내(tutorial-required). 하단 띠(말풍선) + 단계 점 + 건너뛰기 + 깜빡이는 링 + 「?」 다시 보기.
 // 게임은 멈추지 않는다. 완료는 게임 이벤트(bus)·이동 거리로 판정한다. 첫 실행에만 자동 시작하고, 끝내거나 건너뛰면 저장한다(G-16).
 // 위쪽은 순수 상태 기계(테스트 대상), 아래쪽이 DOM. 탭·클릭은 Button.ts 만 받는다(G-11), 색은 CSS 변수만(G-07).
-import { BALANCE } from '../config/balance';
+import { BALANCE, RIDE_LABEL } from '../config/balance';
 import { TUTORIAL_STEPS, TUTORIAL_TEXT, type TutorialStep } from '../config/tutorial';
-import type { Game, GameEvent } from '../world/game';
+import type { Game, GameEvent, RideState } from '../world/game';
 import { createButton, type PadButton } from './Button';
 
 // ── 상태 기계(DOM 없음) ──────────────────────────────
@@ -88,6 +88,21 @@ export function saveTutorialDone(): void {
   localStorage.setItem(BALANCE.tutorial.storageKey, serializeTutorial(true));
 }
 
+/** 가장 가까운 놀이기구의 이름과 화면에서의 방향(라디안, 0 = 위, 시계 방향). 카메라가 돌아가 있으면 그만큼 되돌린다 */
+export function rideGuide(px: number, py: number, yaw: number, rides: readonly Pick<RideState, 'kind' | 'x' | 'y'>[]): { label: string; rad: number } | null {
+  let best: Pick<RideState, 'kind' | 'x' | 'y'> | null = null;
+  let bestD = Infinity;
+  for (const r of rides) {
+    const d = Math.hypot(r.x - px, r.y - py);
+    if (d < bestD) {
+      best = r;
+      bestD = d;
+    }
+  }
+  if (!best) return null;
+  return { label: RIDE_LABEL[best.kind], rad: Math.atan2(best.x - px, py - best.y) - yaw };
+}
+
 // ── DOM ────────────────────────────────────────────
 
 export interface Tutorial {
@@ -119,9 +134,18 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
   dots.className = 'tut-dots';
   const text = document.createElement('div');
   text.className = 'tut-text';
+  const guide = document.createElement('div');
+  guide.className = 'tut-guide';
+  const arrow = document.createElement('span');
+  arrow.className = 'tut-arrow';
+  arrow.textContent = '⬆';
+  arrow.setAttribute('aria-hidden', 'true');
+  const guideText = document.createElement('span');
+  guide.append(arrow, guideText);
+  guide.hidden = true;
   const row = document.createElement('div');
   row.className = 'tut-row';
-  box.append(dots, text, row);
+  box.append(dots, text, guide, row);
   root.appendChild(box);
 
   let run: TutorialRun | null = null;
@@ -221,6 +245,12 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
       }
       if (!run || suppressed) return;
       if (!Number.isNaN(lastX) && feedMove(run, Math.hypot(g.player.x - lastX, g.player.y - lastY))) render();
+      const near = currentStep(run)?.guide && g.mode.kind === 'walking' ? rideGuide(g.player.x, g.player.y, g.camera.yaw, g.rides) : null;
+      guide.hidden = near === null;
+      if (near) {
+        arrow.style.transform = `rotate(${near.rad}rad)`;
+        guideText.textContent = TUTORIAL_TEXT.nearRide(near.label);
+      }
       lastX = g.player.x;
       lastY = g.player.y;
       if (run.index >= TUTORIAL_STEPS.length) {

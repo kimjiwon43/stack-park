@@ -8,4 +8,4 @@
 | itch.io | HTML5 zip (「Play in browser」 체크, 해상도 1280×720 이상 권장) | `web/stack-park-html5.zip` |
 
 다시 만들기: `cd toss && npm run build`(앱인토스), `npx vite build --outDir store/web/pkg --emptyOutDir` 후 `pkg` 안을 zip(웹).
-이미지는 공원 전체가 보이는 화면을 캡처한 임시본이다(전용 키아트 아님).
+대표 이미지·아이콘·스크린샷은 2026-12-24에 실제 게임 화면으로 새로 만들었다.

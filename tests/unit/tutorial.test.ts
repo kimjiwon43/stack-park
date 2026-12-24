@@ -8,6 +8,7 @@ import {
   feedMove,
   feedTap,
   parseTutorialDone,
+  rideGuide,
   runFinished,
   serializeTutorial,
   tickRun,
@@ -115,5 +116,27 @@ describe('건너뛰기·다시 보기', () => {
     const again = createRun();
     expect(currentStep(again)?.id).toBe('move');
     expect(again.moved).toBe(0);
+  });
+});
+
+describe('안내 문구와 길 안내', () => {
+  it('퍼레이드는 저녁이라고 알려 준다(parade.ts 는 밤에만 연다)', () => {
+    const phase = TUTORIAL_STEPS.find((s) => s.id === 'phase');
+    for (const t of [phase?.text.desktop, phase?.text.touch]) {
+      expect(t).toMatch(/저녁엔 퍼레이드/);
+      expect(t).not.toMatch(/노을엔 퍼레이드/);
+    }
+  });
+
+  it('가장 가까운 놀이기구를 화면 방향으로 가리킨다', () => {
+    const rides = [
+      { kind: 'ferris', x: 100, y: 0 },
+      { kind: 'carousel', x: 0, y: -50 },
+    ] as const;
+    expect(rideGuide(0, 0, 0, rides)?.rad).toBeCloseTo(0);
+    expect(rideGuide(90, 0, 0, rides)?.rad).toBeCloseTo(Math.PI / 2);
+    // 카메라를 90도 돌리면 위쪽(-y) 물체는 화면 왼쪽(-90도)에 보인다
+    expect(rideGuide(0, 0, Math.PI / 2, rides)?.rad).toBeCloseTo(-Math.PI / 2);
+    expect(rideGuide(0, 0, 0, [])).toBeNull();
   });
 });

@@ -19,6 +19,8 @@ export interface TutorialStep {
   readonly done: TutorialDone;
   /** 깜빡이는 링을 줄 요소의 CSS 선택자(없으면 링 없음) */
   readonly focus: PerInput<string | null>;
+  /** true 면 가장 가까운 놀이기구의 방향과 이름을 함께 보여 준다 */
+  readonly guide?: true;
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
@@ -31,8 +33,8 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     id: 'phase',
     text: {
-      desktop: '위쪽 「오전·노을·저녁」 버튼(또는 1·2·3 키)으로 시간대를 바꿔 보세요. 노을엔 퍼레이드, 저녁엔 불꽃놀이가 열려요',
-      touch: '위쪽 「오전·노을·저녁」 버튼을 눌러 보세요. 노을엔 퍼레이드, 저녁엔 불꽃놀이가 열려요',
+      desktop: '위쪽 「오전·노을·저녁」 버튼(또는 1·2·3 키)으로 시간대를 바꿔 보세요. 저녁엔 퍼레이드와 불꽃놀이가 열려요',
+      touch: '위쪽 「오전·노을·저녁」 버튼을 눌러 보세요. 저녁엔 퍼레이드와 불꽃놀이가 열려요',
     },
     done: { kind: 'event', event: 'phase' },
     focus: { desktop: '#tsel .pad-btn', touch: '#tsel .pad-btn' },
@@ -44,6 +46,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
       touch: '놀이기구 가까이 가서 오른쪽 아래 「타기」 버튼을 눌러 보세요. 내릴 때도 같은 버튼이에요',
     },
     done: { kind: 'event', event: 'board' },
+    guide: true,
     focus: { desktop: '#prompt', touch: '.pad-btn[data-k="act"]' },
   },
   {
@@ -62,6 +65,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
       touch: '동행과 함께 놀이기구에 다가가 「타기」 버튼으로 같이 타 보세요',
     },
     done: { kind: 'event', event: 'partyBoard' },
+    guide: true,
     focus: { desktop: '#prompt', touch: '.pad-btn[data-k="act"]' },
   },
   {
@@ -79,6 +83,7 @@ export const TUTORIAL_TEXT = {
   skip: '건너뛰기',
   next: '알겠어요',
   replay: '튜토리얼 다시 보기',
+  nearRide: (label: string): string => `가까운 놀이기구: ${label}`,
   replayMark: '?',
   finish: '🎉 튜토리얼 끝! 이제 마음껏 놀아 보세요',
   /** 단계 점 읽기용: "2 / 6" */

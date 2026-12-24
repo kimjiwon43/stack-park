@@ -162,7 +162,7 @@ body.touch #hint-unused { left: 12px; transform: none; bottom: calc(154px + env(
   #stick { width: 116px; height: 116px; left: 10px; }
   #stick .knob { width: 50px; height: 50px; margin: -25px 0 0 -25px; }
 }
-body.touch #banner { font-size: 18px; padding: 8px 16px; white-space: normal; max-width: 86vw; text-align: center; letter-spacing: 1px; }
+body.touch #banner { font-size: 18px; padding: 8px 16px; white-space: normal; width: max-content; max-width: 86vw; box-sizing: border-box; word-break: keep-all; text-align: center; letter-spacing: 1px; }
 body.touch #clock { font-size: 15px; padding: 5px 11px; }
 body.touch #chatInput { font-size: 16px; }
 
@@ -306,7 +306,9 @@ body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title
 @media (orientation: portrait) {
   body.touch #zhud { top: calc(var(--safe-top) + 146px); width: min(340px, 94vw); }
   body.touch #zcombo { top: calc(var(--safe-top) + 258px); }
-  body.touch #banner { top: calc(var(--safe-top) + 150px); }
+  body.touch #banner { top: calc(var(--safe-top) + 150px); font-size: 16px; }
+  /* 튜토리얼 상자가 떠 있으면 그 아래에 알림을 띄운다 */
+  body.touch:has(#tutorial:not([hidden])) #banner { top: calc(var(--safe-top) + 322px); }
   body.touch #banner.zombie { top: calc(var(--safe-top) + 264px); }
   body.touch #online, body.touch #feed { top: calc(var(--safe-top) + 150px); }
   body.touch #invite { top: calc(var(--safe-top) + 150px); }
@@ -323,6 +325,9 @@ body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title
 #tutorial[hidden] { display: none; }
 #tutorial .tut-dots { font-size: 13px; letter-spacing: 2px; color: var(--ui-cyan); line-height: 1.2; }
 #tutorial .tut-text { margin: 4px 0 6px; font-size: 15px; font-weight: 800; line-height: 1.45; word-break: keep-all; }
+#tutorial .tut-guide { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 14px; font-weight: 800; color: var(--ui-cyan); }
+#tutorial .tut-guide[hidden] { display: none; }
+#tutorial .tut-arrow { display: inline-block; font-size: 18px; line-height: 1; }
 #tutorial .tut-row { display: flex; justify-content: center; gap: 10px; }
 #tutorial .tut-row .pad-btn { pointer-events: auto; min-width: 88px; min-height: 44px; font-size: 14px; transition: transform 0.15s ease, background 0.15s ease; }
 #tutorial .tut-row .pad-btn:hover { background: color-mix(in srgb, var(--ui-cyan) 35%, var(--ui-shade)); }
@@ -344,7 +349,7 @@ body.title-open #clock, body.title-open #hint, body.title-open #tsel, body.title
 #tutHelp { position: absolute; right: 14px; top: calc(var(--safe-top) + 92px); z-index: 5; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px; }
 body.title-open #tutHelp, body.title-open #tutorial, body.zmode #tutHelp, body.shot #tutHelp, body.shot #tutorial { display: none; }
 
-/* 터치: 조이스틱·행동 버튼을 가리지 않게 — 가로 화면은 둘 사이, 세로 화면은 컨트롤 위 */
+/* 터치: 조이스틱·행동 버튼을 가리지 않게 — 가로 화면은 둘 사이, 세로 화면은 위쪽 버튼 아래 */
 @media (orientation: landscape) {
   body.touch #tutorial { left: calc(150px + env(safe-area-inset-left)); right: calc(250px + env(safe-area-inset-right)); width: auto; transform: none; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 6px 12px; animation-name: tut-in-flat; }
   body.touch #tutorial .tut-text { font-size: 13px; margin: 2px 0 4px; }
@@ -352,7 +357,8 @@ body.title-open #tutHelp, body.title-open #tutorial, body.zmode #tutHelp, body.s
 }
 @keyframes tut-in-flat { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (orientation: portrait) {
-  body.touch #tutorial { bottom: calc(276px + env(safe-area-inset-bottom)); width: 92vw; padding: 8px 12px; }
+  /* 세로 화면은 플레이어가 한가운데 있다. 안내가 가리지 않게 위쪽 버튼 바로 아래에 둔다 */
+  body.touch #tutorial { top: calc(var(--safe-top) + 156px); bottom: auto; width: 92vw; padding: 8px 12px; }
   body.touch #tutorial .tut-text { font-size: 14px; }
   body.touch #tutHelp { top: calc(var(--safe-top) + 100px); right: 10px; }
 }
