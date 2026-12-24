@@ -1,6 +1,8 @@
 // 부트: 렌더 루프(requestAnimationFrame 은 여기서만 — G-04), 탭 숨김 일시정지(G-09), 창 크기.
 import { createAudio } from './audio';
 import { linkAudio } from './audioLink';
+import './metrics.js';
+import { linkMetrics } from './metricsLink';
 import { BALANCE } from './config/balance';
 import { Renderer } from './render/renderer';
 import { createAdGate } from './systems/adGate';
@@ -18,7 +20,7 @@ import { createTouch, isTouchDevice, mergeIntent } from './ui/touch';
 import type { Phase } from './systems/dayCycle';
 import { beginTitleScene, createGame, drainEvents, endTitleScene, updateGame, type GameEvent } from './world/game';
 import { connectOnline } from './net/online';
-import { LANG_STORAGE, detectLang, onLang, setLang, tr } from './i18n';
+import { LANG_STORAGE, detectLang, lang, onLang, setLang, tr } from './i18n';
 import { panelOpen } from './ui/panel';
 import { createSettings } from './ui/settings';
 import { createStampBook } from './ui/stampBook';
@@ -63,8 +65,11 @@ export function boot(): void {
   const bus = createEventBus<GameEvent>();
   bus.on('*', (e) => hud.onEvent(e));
   const audio = createAudio();
+  // 익명 플레이 지표: key 가 비어 있으면 아무것도 보내지 않는다. 촬영·디버그로 연 판은 세지 않는다
+  const metrics = createMetrics({ game: 'stack-park', key: '', version: '1', lang, muted: () => query.has('shot') || query.has('debug') });
+  const metricsFrame = linkMetrics(metrics, bus, game);
   // 튜토리얼: 이벤트로 완료를 판정한다. 시작은 「시작하기」 이후(또는 ?notitle 이면 바로)
-  const tutorial = createTutorial(app, { touch: touch !== null, onClick: () => audio.sfx('interact') });
+  const tutorial = createTutorial(app, { touch: touch !== null, onClick: () => audio.sfx('interact'), onStep: (step, result) => metrics.log('tutorial', { step, result }) });
   bus.on('*', (e) => tutorial.onEvent(e));
   const audioFrame = linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
@@ -75,6 +80,7 @@ export function boot(): void {
     toggleMute: () => void audio.toggleMute(),
     canReplay: () => game.zombie.flow.mode === 'off' && !game.netOn && !document.body.classList.contains('title-open'),
     replay: () => tutorial.replay(),
+    metrics,
     click: () => {
       audio.unlock();
       audio.sfx('uiTap');
@@ -153,13 +159,19 @@ export function boot(): void {
     settings.update();
     toasts.update(Math.min(rawMs, BALANCE.clock.maxDeltaMs) * BALANCE.time.msToSec);
     net.update(dtSec);
-    if (adGate.step(game.zombie.flow.mode, Date.now())) void window.oneStoreAd?.().then((ok) => ok && adGate.shown(Date.now()));
+    if (adGate.step(game.zombie.flow.mode, Date.now())) {
+      void window.oneStoreAd?.().then((ok) => {
+        metrics.log('ad', { kind: 'interstitial', result: ok ? 'shown' : 'none', place: 'dawn' });
+        if (ok) adGate.shown(Date.now());
+      });
+    }
     if (game.threat !== lastThreat) {
       lastThreat = game.threat;
       audio.setThreat(lastThreat);
     }
     for (const e of drainEvents(game)) bus.emit(e);
     audioFrame();
+    metricsFrame();
     audio.update();
     renderer.render(game);
     hud.update(game, renderer);

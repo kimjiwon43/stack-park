@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "metrics": "node ../../studio/metrics/check.mjs .",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run metrics && npm run build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

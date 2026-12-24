@@ -58,7 +58,8 @@ const BOOT_ONLY = [
 const restrict = (...groups) => ['error', ...groups.flat()];
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'store'] },
+  // src/metrics.js 는 모든 게임이 같이 쓰는 복사본(studio/metrics). 고치지 않고 그대로 둔다
+  { ignores: ['dist', 'node_modules', 'store', 'src/metrics.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

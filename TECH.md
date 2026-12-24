@@ -27,3 +27,4 @@ Vite + TypeScript(strict) + **Canvas 2D 직접**(엔진 없음). 명령: `npm ru
 - 스탬프: 표 `config/stamps.ts`, 규칙 `systems/stamps.ts`(게임 이벤트 → 도장), 화면 `ui/stampBook.ts`. 저장 키 `stack-park.stamps`(v1). 퍼레이드만 거리 검사로 찍는다.
 - 설정(소리·언어·튜토리얼)은 `ui/settings.ts`. 창이 열리면 게임이 멈춘다(온라인 제외).
 - 주소: `?lang=ko|en`.
+- 익명 플레이 지표: `metrics.js`(studio/metrics 의 복사본, 고치지 않음), 연결은 `metricsLink.ts`. 놀이기구 한 번과 한밤의 소동 한 번이 각각 한 판이다. `boot.ts` 의 `key` 가 비면 보내지 않는다. `npm run metrics` 는 스튜디오 폴더 안에서만 돈다.

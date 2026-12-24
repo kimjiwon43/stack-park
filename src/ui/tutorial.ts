@@ -2,7 +2,7 @@
 // 게임은 멈추지 않는다. 완료는 게임 이벤트(bus)·이동 거리로 판정한다. 첫 실행에만 자동 시작하고, 끝내거나 건너뛰면 저장한다(G-16).
 // 위쪽은 순수 상태 기계(테스트 대상), 아래쪽이 DOM. 탭·클릭은 Button.ts 만 받는다(G-11), 색은 CSS 변수만(G-07).
 import { BALANCE } from '../config/balance';
-import { TUTORIAL_STEPS, type TutorialStep } from '../config/tutorial';
+import { TUTORIAL_STEPS, type TutorialStep, type TutorialStepId } from '../config/tutorial';
 import { onLang, tr } from '../i18n';
 import type { Game, GameEvent, RideState } from '../world/game';
 import { createButton, type PadButton } from './Button';
@@ -123,6 +123,8 @@ export interface TutorialOptions {
   touch: boolean;
   /** 버튼 눌림 소리 훅 */
   onClick?: () => void;
+  /** 단계를 마치거나 건너뛸 때(플레이 지표) */
+  onStep?: (step: TutorialStepId, result: 'done' | 'skip') => void;
 }
 
 export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutorial {
@@ -164,12 +166,26 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
     render();
   };
   const click = (): void => opts.onClick?.();
-  const skipBtn: PadButton = createButton(row, '', { onTap: () => { click(); finish(); } }, 'small');
+  /** 단계를 넘기는 시도. 넘어갔으면 알리고 다시 그린다 */
+  const step = (feed: (r: TutorialRun) => boolean): void => {
+    const at = run && currentStep(run);
+    if (!run || !at || !feed(run)) return;
+    opts.onStep?.(at.id, 'done');
+    render();
+  };
+  const skipBtn: PadButton = createButton(row, '', {
+    onTap: () => {
+      click();
+      const at = run && currentStep(run);
+      if (at) opts.onStep?.(at.id, 'skip');
+      finish();
+    },
+  }, 'small');
   skipBtn.el.classList.add('tut-skip');
   const okBtn: PadButton = createButton(row, '', {
     onTap: () => {
       click();
-      if (run && feedTap(run)) render();
+      step(feedTap);
     },
   }, 'small');
   okBtn.el.classList.add('tut-ok');
@@ -229,7 +245,7 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
     },
     onEvent(e) {
       if (!run || suppressed) return;
-      if (feedEvent(run, e.type)) render();
+      step((r) => feedEvent(r, e.type));
     },
     update(g, dtSec) {
       const off = g.zombie.flow.mode !== 'off' || g.netOn;
@@ -239,7 +255,7 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
         render();
       }
       if (!run || suppressed) return;
-      if (!Number.isNaN(lastX) && feedMove(run, Math.hypot(g.player.x - lastX, g.player.y - lastY))) render();
+      if (!Number.isNaN(lastX)) step((r) => feedMove(r, Math.hypot(g.player.x - lastX, g.player.y - lastY)));
       const near = currentStep(run)?.guide && g.mode.kind === 'walking' ? rideGuide(g.player.x, g.player.y, g.camera.yaw, g.rides) : null;
       guide.hidden = near === null;
       if (near) {

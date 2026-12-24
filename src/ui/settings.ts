@@ -1,5 +1,6 @@
 // 설정 창: 소리 · 언어 · 튜토리얼 다시 보기를 한곳에서.
 import { LANG_STORAGE, lang, onLang, serializeLang, setLang, tr, type Lang } from '../i18n';
+import type { Metrics } from '../metrics.js';
 import { createButton } from './Button';
 import { createPanel, type Panel } from './panel';
 
@@ -9,6 +10,8 @@ export interface SettingsOptions {
   canReplay(): boolean;
   replay(): void;
   click(): void;
+  /** 익명 플레이 통계. 켜져 있지 않은 빌드(ready=false)에서는 줄을 만들지 않는다 */
+  metrics: Pick<Metrics, 'ready' | 'on' | 'choose'>;
 }
 
 export interface Settings {
@@ -48,6 +51,8 @@ export function createSettings(root: HTMLElement, corner: HTMLElement, opts: Set
   koBtn.el.id = 'setKo';
   const enBtn = createButton(langBox, '', { onTap: () => pick('en') }, 'small');
   enBtn.el.id = 'setEn';
+  const stats = opts.metrics.ready ? createButton(row(), '', { onTap: () => { opts.click(); opts.metrics.choose(!opts.metrics.on); render(); } }, 'small') : null;
+  if (stats) stats.el.id = 'setStats';
   const replay = createButton(row(), '', {
     onTap: () => {
       if (!opts.canReplay()) return;
@@ -64,9 +69,10 @@ export function createSettings(root: HTMLElement, corner: HTMLElement, opts: Set
     const sig = `${lang()}|${opts.muted()}|${opts.canReplay()}`;
     shown = sig;
     panel.setText(s.title, s.close);
-    const labels = [s.sound, s.language, ''];
+    const labels = [s.sound, s.language, ...(stats ? [s.stats] : []), ''];
     rows.forEach((r, i) => (r.label.textContent = labels[i] ?? ''));
     sound.setLabel(opts.muted() ? s.off : s.on);
+    stats?.setLabel(opts.metrics.on ? s.statsOn : s.statsOff);
     koBtn.setLabel(s.langKo);
     enBtn.setLabel(s.langEn);
     koBtn.el.classList.toggle('cur', lang() === 'ko');
