@@ -5,11 +5,10 @@ export interface Metrics{
   start(level:string|number,props?:Props):void;
   end(result:'win'|'lose'|'quit',props?:Props):void;
   choose(yes:boolean):void;
-  flush():Promise<void>;
-  answer(id:number,status:number):void;
+  readonly fresh:boolean;
   readonly ready:boolean;
   readonly on:boolean;
 }
 declare global{
-  function createMetrics(config:{game:string;key?:string;version?:string;edition?:string;url?:string;lang?:()=>string;muted?:()=>boolean;native?:{send(id:number,body:string):void};test?:boolean}):Metrics;
+  function createMetrics(config:{game:string;key?:string;version?:string;edition?:string;open?:boolean;lang?:()=>string;muted?:()=>boolean;native?:{log(event:string,props:string):void;allow(yes:boolean):void};test?:boolean}):Metrics;
 }

@@ -51,8 +51,10 @@ export function createSettings(root: HTMLElement, corner: HTMLElement, opts: Set
   koBtn.el.id = 'setKo';
   const enBtn = createButton(langBox, '', { onTap: () => pick('en') }, 'small');
   enBtn.el.id = 'setEn';
-  const stats = opts.metrics.ready ? createButton(row(), '', { onTap: () => { opts.click(); opts.metrics.choose(!opts.metrics.on); render(); } }, 'small') : null;
+  const statsBox = opts.metrics.ready ? row() : null;
+  const stats = statsBox ? createButton(statsBox, '', { onTap: () => { opts.click(); opts.metrics.choose(!opts.metrics.on); render(); } }, 'small') : null;
   if (stats) stats.el.id = 'setStats';
+  const info = statsBox ? createButton(statsBox, '', { onTap: () => { opts.click(); window.open('privacy.html', '_blank', 'noopener'); } }, 'small') : null;
   const replay = createButton(row(), '', {
     onTap: () => {
       if (!opts.canReplay()) return;
@@ -73,6 +75,7 @@ export function createSettings(root: HTMLElement, corner: HTMLElement, opts: Set
     rows.forEach((r, i) => (r.label.textContent = labels[i] ?? ''));
     sound.setLabel(opts.muted() ? s.off : s.on);
     stats?.setLabel(opts.metrics.on ? s.statsOn : s.statsOff);
+    info?.setLabel(s.statsInfo);
     koBtn.setLabel(s.langKo);
     enBtn.setLabel(s.langEn);
     koBtn.el.classList.toggle('cur', lang() === 'ko');

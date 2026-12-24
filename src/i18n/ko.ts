@@ -296,6 +296,7 @@ export const ko = {
     stats: '익명 플레이 통계',
     statsOn: '보냄',
     statsOff: '안 보냄',
+    statsInfo: '안내',
     replay: '튜토리얼 다시 보기',
     replayOff: '지금은 볼 수 없어요(소동·온라인 중)',
     close: '닫기',

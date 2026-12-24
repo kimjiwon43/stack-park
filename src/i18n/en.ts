@@ -270,6 +270,7 @@ export const en: Strings = {
     stats: 'Anonymous play stats',
     statsOn: 'Sending',
     statsOff: 'Off',
+    statsInfo: 'Info',
     replay: 'Replay tutorial',
     replayOff: 'Not available right now (mayhem or online)',
     close: 'Close',
