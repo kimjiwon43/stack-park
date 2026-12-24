@@ -41,7 +41,7 @@ EN: *A pocket amusement park with no queues. Fireworks at dusk, zombie plushies 
 **이 게임에 적용한 것**: 「힐링 게임인 줄 알았는데…」: 회전목마, 관람차, 불꽃놀이 뒤 5.5초에 음악이 뚝 끊기고 좀비 인형이 나온다. 썸네일은 말과 좀비 인형을 반으로 나눈 화면.
 
 ## 플랫폼별 광고 폴더
-`promo/놀이공원/`에 깃허브, 원스토어, 스토브, itch.io, 토스인앱, 쇼츠, X, 인스타그램, 유튜브, 커뮤니티, Reddit 폴더가 있다. 폴더마다 글, 이미지, 영상이 들어 있다. 용량이 커서 폴더는 저장소에 넣지 않고 zip을 [릴리스](https://github.com/kimjiwon43/stack-park/releases/tag/promo-20261224)에 올린다. 글은 `promo/posts/`에 있다.
+`promo/놀이공원/`에 01 쇼츠·릴스·틱톡, 02 X, 03 인스타그램, 04 유튜브, 05 인디게임 커뮤니티, 06 힐링게임 커뮤니티, 07 Reddit·itch(영어), 08 중국어, 09 스토브 출시일, 10 깃허브, 11 원스토어, 12 토스인앱 폴더가 있다. 폴더마다 `글.txt`와 올릴 파일이 들어 있다. 용량이 커서 폴더는 저장소에 넣지 않고 zip을 [릴리스](https://github.com/kimjiwon43/stack-park/releases/tag/promo-folders-20261224)에 올린다. 글은 `promo/posts/`에 있다.
 
 ## 만든 자료
 - 영상 4편(25초): 가로 1920x1080, 세로 1080x1920을 각각 한국어와 영어로. 실제 게임 화면을 녹화했고 음악은 직접 만들었다. [내려받기](https://github.com/kimjiwon43/stack-park/releases/tag/promo-20261224)
