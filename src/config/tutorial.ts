@@ -23,7 +23,7 @@ export interface TutorialStep {
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
-  { id: 'move', done: { kind: 'move' }, focus: { desktop: null, touch: '#stick' } },
+  { id: 'move', done: { kind: 'move' }, guide: true, focus: { desktop: null, touch: '#stick' } },
   // 걸은 다음 바로 타게 한다: 시간대부터 안내하면 먼저 타 버린 사람에게 타기를 또 시킨다
   { id: 'board', done: { kind: 'event', event: 'board' }, guide: true, focus: { desktop: '#prompt', touch: '.pad-btn[data-k="act"]' } },
   { id: 'phase', done: { kind: 'event', event: 'phase' }, focus: { desktop: '#tsel .pad-btn', touch: '#tsel .pad-btn' } },
