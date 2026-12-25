@@ -35,6 +35,11 @@ export class Renderer {
   w: number = BALANCE.view.targetW;
   h: number = BALANCE.view.targetH;
   scale = 1;
+  /** 멀리 볼 때만 쓰는 가벼운 그리기 단계. 0 = 원본 그대로, 느린 기기에서만 올라간다 */
+  lite = 0;
+  private paceAt = 0;
+  private paceN = 0;
+  private paceSlow = false;
   /** 이번 프레임에 실제로 그린 물체·층 수(성능 측정용) */
   stats = { items: 0, layers: 0 };
 
@@ -87,6 +92,24 @@ export class Renderer {
     return { x: o.x * this.scale, y: (o.y - lift * BALANCE.render.layerStep * g.camera.zoom) * this.scale };
   }
 
+  /** 멀리 보는 동안 몇 장마다 속도를 재고, 느릴 때만 한 단계 가볍게 한다 */
+  private pace(far: boolean): void {
+    const P = BALANCE.render.pace;
+    const now = performance.now();
+    if (!far || this.lite >= P.strides.length - 1 || now - this.paceAt > P.resetMs) {
+      this.paceAt = now;
+      this.paceN = 0;
+      return;
+    }
+    if (++this.paceN < P.frames) return;
+    // 로딩 순간의 끊김에 속지 않게 두 번 이어서 느릴 때만 내린다
+    const slow = (now - this.paceAt) / this.paceN > P.slowMs;
+    if (slow && this.paceSlow) this.lite++;
+    this.paceSlow = slow && !this.paceSlow;
+    this.paceAt = now;
+    this.paceN = 0;
+  }
+
   render(g: Game): void {
     const ctx = this.ctx;
     const cam = g.camera;
@@ -111,8 +134,9 @@ export class Renderer {
     ctx.setTransform(zoom * cy, -zoom * sy, zoom * sy, zoom * cy, cx0 - zoom * (cam.x * cy + cam.y * sy), cy0 - zoom * (-cam.x * sy + cam.y * cy));
     // 줌 1 미만(전체 보기)에서 최근접 보간은 층마다 다른 픽셀을 버려 모델이 가루처럼 깨진다 → 그때만 부드러운 보간
     const minify = zoom < 1;
+    this.pace(minify);
     ctx.imageSmoothingEnabled = minify;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = this.lite > 0 ? 'low' : 'high';
     ctx.drawImage(this.floor, -margin, -margin);
     // 바닥 원: 가로등 안전지대·충전 링·충격파 예고(같은 변환 위에서 그린다)
     collectRings(g, this.rings);
@@ -243,10 +267,12 @@ export class Renderer {
     const ss = Math.sin(g.camera.yaw);
     const leanX = (it.lx * cc + it.ly * ss) * zoom;
     const leanY = (-it.lx * ss + it.ly * cc) * zoom;
+    // 멀리 볼 때는 층 간격이 1px 보다 훨씬 좁아 몇 층씩 건너뛰어도 티가 나지 않는다(맨 위층은 꼭 그린다)
+    const stride = zoom < 1 ? Math.min(BALANCE.render.pace.strides[this.lite] ?? 1, Math.ceil(1 / zoom)) : 1;
     let n = 0;
     for (let z = 0; z < layers.length; z++) {
       const layer = layers[z];
-      if (!layer) continue;
+      if (!layer || (layers.length - 1 - z) % stride !== 0) continue;
       const hz = z * it.sz + it.lift;
       ctx.setTransform(cr, sr, -sr, cr, it.sx + Math.round(leanX * z * it.sz), Math.round(it.sy - hz * step + leanY * z * it.sz));
       ctx.drawImage(layer, ox, oy);
