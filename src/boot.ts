@@ -66,7 +66,7 @@ export function boot(): void {
   bus.on('*', (e) => hud.onEvent(e));
   const audio = createAudio();
   // 익명 플레이 지표: key 가 비어 있으면 아무것도 보내지 않는다. 촬영·디버그로 연 판은 세지 않는다
-  const metrics = createMetrics({ game: 'stack-park', key: 'G-YJ2WB3Q6NX', version: '2', lang, muted: () => query.has('shot') || query.has('debug') });
+  const metrics = createMetrics({ game: 'stack-park', key: 'G-YJ2WB3Q6NX', version: '3', lang, muted: () => query.has('shot') || query.has('debug') });
   const metricsFrame = linkMetrics(metrics, bus, game);
   // 튜토리얼: 이벤트로 완료를 판정한다. 시작은 「시작하기」 이후(또는 ?notitle 이면 바로)
   const tutorial = createTutorial(app, { touch: touch !== null, onClick: () => audio.sfx('interact'), onStep: (step, result) => metrics.log('tutorial', { step, result }) });
