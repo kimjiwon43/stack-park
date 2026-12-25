@@ -429,6 +429,8 @@ export const BALANCE = {
   /** r 이 0 인 소품의 충돌 반지름(스프라이트 크기 × 비율) */
   props: { solidFactor: 0.42, minSolidR: 2, maxSolidR: 9 },
   render: {
+    /** 느린 기기: frames 장마다 재서 평균 slowMs 를 넘으면 층을 strides 만큼 건너뛴다 */
+    pace: { frames: 6, slowMs: 40, resetMs: 3000, strides: [1, 2, 4, 6] },
     layerStep: 1,
     outlinePad: 1,
     darkenMax: 0.34,
