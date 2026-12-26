@@ -6,7 +6,7 @@ import { aliveCount, createParticles, pop } from '../../src/systems/particles';
 import { createRng } from '../../src/systems/rng';
 import { noIntent, type Intent } from '../../src/systems/intent';
 import { syncRemotes } from '../../src/systems/online';
-import { createGame, updateGame, type Game } from '../../src/world/game';
+import { beginTitleScene, createGame, endTitleScene, updateGame, type Game } from '../../src/world/game';
 import { PARK } from '../../src/world/layout';
 
 const step = (g: Game, sec: number, intent: Partial<Intent> = {}, first: Partial<Intent> = {}): void => {
@@ -163,11 +163,29 @@ describe('플레이 규칙', () => {
     expect(Math.hypot(g.player.x - boardX, g.player.y - boardY)).toBeGreaterThan(40);
   });
 
-  it('카메라: 처음엔 공원 전체, 움직이면 확대, 탈 때는 더 확대', () => {
+  it('카메라: 세로로 긴 화면에서는 더 당겨서 캐릭터가 작아지지 않는다', () => {
+    const wide = createGame();
+    const tall = createGame();
+    tall.view = { w: 390, h: 844 };
+    for (const g of [wide, tall]) {
+      endTitleScene(g);
+      step(g, 3);
+    }
+    expect(wide.camera.zoom).toBeCloseTo(BALANCE.camera.playerZoom, 1);
+    expect(tall.camera.zoom / wide.camera.zoom).toBeCloseTo(BALANCE.camera.tallGain, 1);
+  });
+
+  it('카메라: 시작을 누른 첫 프레임부터 내 캐릭터가 가운데 가까이 보이고, 탈 때는 더 확대', () => {
     const g = createGame();
-    expect(g.camera.zoom).toBeCloseTo(BALANCE.camera.introZoom, 2);
-    step(g, 0.4);
-    expect(g.camera.zoom).toBeLessThan(BALANCE.camera.playerZoom);
+    beginTitleScene(g, BALANCE.title.zoom);
+    step(g, 3);
+    endTitleScene(g);
+    // 느린 기기에서는 2초에 몇 프레임뿐이다. 첫 프레임만 돌아도 가까워야 한다
+    for (let i = 0; i < 40; i++) {
+      step(g, 0.05);
+      expect(Math.hypot(g.camera.x - g.player.x, g.camera.y - g.player.y)).toBeLessThan(5);
+      expect(g.camera.zoom).toBeGreaterThanOrEqual(BALANCE.camera.startZoom - 0.001);
+    }
     step(g, 2, { moveY: -1 });
     expect(g.camera.zoom).toBeGreaterThan(0.7);
     expect(g.camera.zoom).toBeLessThanOrEqual(BALANCE.camera.playerZoom + 0.05);

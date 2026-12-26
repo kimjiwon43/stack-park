@@ -28,6 +28,11 @@ describe('광고 자리', () => {
     g.shown(late);
     expect(night(g, late * 3)).toBe(false);
   });
+  it('「한 번 더」로 새 판에 바로 들어갈 때는 나오지 않고, 밤 수만 센다', () => {
+    const g = createAdGate(0);
+    for (const m of ['warning', 'night', 'dawn', 'warning', 'night', 'dawn']) expect(g.step(m, late)).toBe(false);
+    expect(g.step('off', late)).toBe(true);
+  });
   it('중간에 그만둔 밤은 세지 않는다', () => {
     const g = createAdGate(0);
     g.step('night', late);

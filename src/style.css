@@ -430,3 +430,75 @@ body.title-open #stampChip, body.title-open #toasts, body.title-open #clock, bod
 body.shot #corner, body.shot #toasts { display: none; }
 /* 세로 휴대폰: 알림은 안내 말풍선(위 156px)보다 위, 시간 버튼 오른쪽 빈자리에 */
 @media (orientation: portrait) { body.touch #toasts { top: calc(var(--safe-top) + 60px); max-width: calc(100vw - 225px); } }
+
+/* ── 다음 할 일(ui/goal.ts): 위쪽 가운데 작은 띠 + 갈 곳 위의 화살표 ───────────── */
+#goal {
+  position: absolute; top: calc(var(--safe-top) + 10px); left: 50%; transform: translateX(-50%); z-index: 7; max-width: min(440px, 46vw);
+  display: flex; align-items: center; gap: 10px; padding: 5px 14px; border-radius: 16px; text-align: left; line-height: 1.25;
+  background: color-mix(in srgb, var(--ui-shade) 80%, transparent);
+}
+#goal[hidden], #goal [hidden] { display: none; }
+#goal.on { background: color-mix(in srgb, var(--ui-cyan) 35%, var(--ui-shade)); color: var(--ui-text); transform: translateX(-50%) translateY(2px); }
+#goal .goal-arrow { font-size: 20px; line-height: 1; color: var(--ui-cyan); flex: none; }
+#goal .goal-next { font-size: 16px; opacity: 0.6; flex: none; }
+#goal b { display: block; font-size: 14px; word-break: keep-all; }
+#goal small { display: block; font-size: 12px; font-weight: 700; color: var(--ui-cyan); }
+#goalMark {
+  position: absolute; left: 0; top: 0; margin: -14px 0 0 -12px; width: 24px; text-align: center; font-size: 24px; line-height: 1; font-style: normal; pointer-events: none;
+  color: var(--ui-cyan); text-shadow: 0 2px 0 var(--ui-shade), 0 0 8px var(--ui-shade); animation: goal-mark 0.9s ease-in-out infinite;
+}
+#goalMark[hidden] { display: none; }
+@keyframes goal-mark { 50% { transform: translateY(-7px); } }
+body.goal-mayhem #zstart { animation: tut-ring 1.2s ease-in-out infinite; }
+body.title-open #goal, body.title-open #goalMark { visibility: hidden; }
+body.shot #goal, body.shot #goalMark { display: none; }
+/* 띠가 있는 동안 배너는 그 아래로 */
+#banner:not(.zombie) { top: calc(var(--safe-top) + 72px); }
+
+/* 도장: 화면 위쪽 가운데에 쾅. 소동 중에는 싸움을 가리지 않게 구석에 작게 */
+.toast.stamp {
+  position: absolute; left: 50%; top: 23%; z-index: 9; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 10px; border-radius: 18px;
+  transform: translateX(-50%); width: max-content; max-width: 88vw; box-sizing: border-box; text-align: left; font-style: normal; pointer-events: none;
+}
+.toast.stamp[hidden] { display: none; }
+.toast.stamp b { display: block; font-size: 17px; }
+.toast.stamp small { display: block; font-size: 13px; font-weight: 700; color: var(--ui-cyan); }
+.toast.stamp small:empty { display: none; }
+.toast.stamp .seal { flex: none; width: 52px; height: 52px; font-size: 28px; filter: none; opacity: 1; border: 3px double var(--ui-pink); transform: rotate(-8deg); }
+.toast.stamp .seal[hidden] { display: none; }
+.toast.stamp.show { animation: stamp-card 0.3s ease-out both; }
+.toast.stamp.show .seal { animation: stamp-slam 0.45s cubic-bezier(0.3, 0, 0.3, 1.4) both; }
+@keyframes stamp-card { from { opacity: 0; transform: translateX(-50%) scale(0.9); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes stamp-slam { from { transform: scale(2.6) rotate(18deg); opacity: 0; } 60% { opacity: 1; } to { transform: rotate(-8deg); } }
+body.zmode .toast.stamp { left: auto; right: 10px; top: calc(var(--safe-top) + 146px); max-width: 220px; padding: 4px 10px; transform: none; animation: none; }
+body.zmode .toast.stamp.show { animation: none; }
+body.zmode .toast.stamp .seal { display: none; }
+body.zmode .toast.stamp b { font-size: 13px; }
+body.zmode .toast.stamp small { display: none; }
+
+/* 새벽 결과 카드 */
+#zcard .zscore { margin-top: 4px; font-weight: 900; }
+#zcard .zscore.new { color: var(--z-star); font-size: 19px; }
+#zcardRow { display: flex; justify-content: center; gap: 10px; margin-top: 10px; pointer-events: auto; }
+#zcardRow[hidden] { display: none; }
+#zcardRow .pad-btn { min-width: 110px; }
+#zcardRow .zagain { background: color-mix(in srgb, var(--ui-pink) 65%, var(--ui-shade)); }
+
+.book-note { font-size: 12px; font-weight: 700; opacity: 0.85; margin-top: 6px; }
+#title .title-news { font-size: 14px; font-weight: 800; margin-top: 12px; padding: 5px 14px; border-radius: 999px; max-width: 88vw; background: color-mix(in srgb, var(--ui-pink) 45%, var(--ui-shade)); }
+#title .title-news[hidden] { display: none; }
+
+/* 세로 휴대폰: 「한밤의 소동」 버튼 오른쪽 빈자리 */
+@media (orientation: portrait) {
+  body.touch #goal { top: calc(var(--safe-top) + 100px); left: 126px; right: 10px; max-width: none; transform: none; padding: 4px 10px; gap: 8px; }
+  body.touch #goal.on { transform: translateY(2px); }
+  /* 영어는 「Midnight Mayhem」 이 길다 */
+  html:lang(en) body.touch #zstart { font-size: 11px; padding: 7px 8px; }
+  html:lang(en) body.touch #goal { left: 154px; }
+  body.touch #goal b { font-size: 13px; }
+  body.touch #goal small { font-size: 11px; }
+  body.touch #banner:not(.zombie) { top: calc(var(--safe-top) + 160px); }
+  body.touch:not(.zmode) .toast.stamp { top: calc(var(--safe-top) + 294px); }
+  body.touch:has(#tutorial:not([hidden])) #banner:not(.zombie) { top: calc(var(--safe-top) + 322px); }
+}
+@media (prefers-reduced-motion: reduce) { #goalMark, .toast.stamp.show, .toast.stamp.show .seal, body.goal-mayhem #zstart { animation: none; } }

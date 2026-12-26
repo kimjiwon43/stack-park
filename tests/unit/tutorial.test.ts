@@ -9,6 +9,7 @@ import {
   feedEvent,
   feedMove,
   feedTap,
+  feedWait,
   parseTutorialDone,
   rideGuide,
   runFinished,
@@ -33,9 +34,9 @@ describe('튜토리얼 단계 표', () => {
     expect(new Set(TUTORIAL_STEPS.map((s) => s.id)).size).toBe(TUTORIAL_STEPS.length);
   });
 
-  it('핵심 행동(타기·같이 타기)까지 닿는다', () => {
+  it('핵심 행동(걷기·타기·시간대)까지 닿는다', () => {
     const ids: TutorialStepId[] = TUTORIAL_STEPS.map((s) => s.id);
-    expect(ids).toEqual(expect.arrayContaining(['move', 'phase', 'board', 'partyJoin', 'partyBoard']));
+    expect(ids).toEqual(expect.arrayContaining(['move', 'phase', 'board']));
   });
 
   it('이벤트로 끝나는 단계는 실제 GameEvent 키를 쓴다', () => {
@@ -65,15 +66,13 @@ const walkAll = (run: ReturnType<typeof createRun>): boolean => {
 };
 
 describe('튜토리얼 진행', () => {
-  it('걷기 → 타기 → 시간대 → 동행 → 같이 타기 → 안내 닫기 순서로 끝난다', () => {
+  it('걷기 → 타기 → 시간대 → 안내 닫기 순서로 끝난다', () => {
     const run = createRun();
     expect(currentStep(run)?.id).toBe('move');
     expect(feedEvent(run, 'partyJoin')).toBe(false); // 다른 이벤트는 무시
     expect(walkAll(run)).toBe(true);
     expect(feedEvent(run, 'board')).toBe(true);
     expect(feedEvent(run, 'phase')).toBe(true);
-    expect(feedEvent(run, 'partyJoin')).toBe(true);
-    expect(feedEvent(run, 'partyBoard')).toBe(true);
     expect(currentStep(run)?.id).toBe('extras');
     expect(feedEvent(run, 'phase')).toBe(false); // 탭으로 닫는 단계는 이벤트로 안 끝난다
     expect(feedTap(run)).toBe(true);
@@ -90,6 +89,17 @@ describe('튜토리얼 진행', () => {
     let done = false;
     for (let i = 0; i < BALANCE.tutorial.moveDistance && !done; i++) done = feedMove(run, 1);
     expect(done).toBe(true);
+  });
+
+  it('읽고 닫는 단계는 누르지 않아도 시간이 지나면 넘어간다', () => {
+    const run = createRun();
+    expect(feedWait(run, BALANCE.tutorial.tapAutoSec)).toBe(false); // 걷기 단계는 기다린다고 넘어가지 않는다
+    walkAll(run);
+    feedEvent(run, 'board');
+    feedEvent(run, 'phase');
+    expect(feedWait(run, BALANCE.tutorial.tapAutoSec - 1)).toBe(false);
+    expect(feedWait(run, 1)).toBe(true);
+    expect(currentStep(run)).toBeNull();
   });
 
   it('탭은 탭 단계에서만 통한다', () => {

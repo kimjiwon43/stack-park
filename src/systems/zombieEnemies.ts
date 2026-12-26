@@ -281,6 +281,12 @@ export function purifyEnemy(z: ZombieGame, ctx: ZCtx, e: Enemy, byUlt = false): 
   }
   z.stats.purified += 1;
   const S = z.stats;
+  if (z.flow.mode === 'dawn') {
+    // 새벽 햇살이 치운 것은 점수·콤보에 넣지 않는다(좀비를 많이 남길수록 최고 기록이 오르지 않게)
+    ctx.fx.heart(e.x, e.y, e.lift, false);
+    ctx.emit({ type: 'purify', x: e.x, y: e.y, pts: 0 });
+    return;
+  }
   S.combo = S.comboT > 0 ? S.combo + 1 : 1;
   S.comboT = Math.max(Z.fever.comboDecaySec, byUlt ? Z.ult.comboSec : 0);
   S.bestCombo = Math.max(S.bestCombo, S.combo);

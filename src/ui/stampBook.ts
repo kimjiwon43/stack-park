@@ -3,6 +3,8 @@ import { BALANCE, MATH } from '../config/balance';
 import { PALETTE } from '../config/palette';
 import { REWARDS, STAMPS, STAMP_STORAGE, type StampDef, type StampGroup, type StampId } from '../config/stamps';
 import { onLang, tr } from '../i18n';
+import { DAILY } from '../config/goal';
+import { dailyLeft, dailyTasks, dayKey, feedDaily, parseDaily, rollDay, serializeDaily } from '../systems/daily';
 import { queueFinale } from '../systems/fireworks';
 import { pop } from '../systems/particles';
 import { collect, lookOf, parseStamps, serializeStamps, stampsFor, toggleReward, unlocked } from '../systems/stamps';
@@ -16,12 +18,18 @@ export interface StampBook {
   onEvent(e: GameEvent): void;
   /** 매 프레임: 퍼레이드를 가까이서 봤는지 */
   update(g: Game): void;
+  got(): ReadonlySet<StampId>;
+  /** 오늘의 할 일: 남은 것과 전체 수 */
+  daily(): { readonly left: readonly StampId[]; readonly total: number };
+  /** 시작 화면에 띄울 한 줄(처음 온 사람에게는 빈 글) */
+  titleNote(): string;
 }
 
 export interface StampBookOptions {
   game: Game;
   toasts: Toasts;
   sfx(key: 'stamp' | 'dawn' | 'uiTap'): void;
+  today(): Date;
 }
 
 export function stampName(d: StampDef): readonly [string, string] {
@@ -48,6 +56,11 @@ export function createStampBook(root: HTMLElement, corner: HTMLElement, opts: St
   const state = parseStamps(storage?.getItem(STAMP_STORAGE.key) ?? null);
   const save = (): void => storage?.setItem(STAMP_STORAGE.key, serializeStamps(state));
   game.look = lookOf(state);
+  const daily = parseDaily(storage?.getItem(DAILY.key) ?? null, dayKey(opts.today()));
+  const saveDaily = (): void => storage?.setItem(DAILY.key, serializeDaily(daily));
+  let left = dailyLeft(daily);
+  const total = dailyTasks(daily.day).length;
+  const defOf = (id: StampId): StampDef | undefined => STAMPS.find((d) => d.id === id);
 
   const chip = createButton(corner, '', { onTap: () => { opts.sfx('uiTap'); panel.toggle(); } }, 'small');
   chip.el.id = 'stampChip';
@@ -59,6 +72,19 @@ export function createStampBook(root: HTMLElement, corner: HTMLElement, opts: St
     body.textContent = '';
     div(body, 'book-progress', b.progress(state.got.size, STAMPS.length));
     div(div(body, 'book-bar'), 'book-fill').style.width = `${(state.got.size / STAMPS.length) * BALANCE.zombie.hud.percent}%`;
+    // 오늘의 할 일
+    div(body, 'book-group', b.today(total - left.length, total));
+    const today = div(body, 'book-grid');
+    for (const id of dailyTasks(daily.day)) {
+      const d = defOf(id);
+      if (!d) continue;
+      const [name, how] = stampName(d);
+      const cell = div(today, `cell${left.includes(id) ? '' : ' got'}`);
+      div(cell, 'seal', d.icon);
+      div(cell, 'cell-name', name);
+      div(cell, 'cell-how', how);
+    }
+    div(body, 'book-note', left.length > 0 ? b.todayNote(daily.days) : b.todayDays(daily.days));
     // 선물
     div(body, 'book-group', b.rewards);
     const gifts = div(body, 'book-gifts');
@@ -122,7 +148,9 @@ export function createStampBook(root: HTMLElement, corner: HTMLElement, opts: St
     label();
     const b = tr().book;
     opts.sfx('stamp');
-    toasts.stamp(`${def.icon} ${b.stamped(stampName(def)[0], state.got.size, STAMPS.length)}`);
+    const n = state.got.size;
+    const gift = REWARDS.find((r) => r.at > n);
+    toasts.stamp(b.stamped(stampName(def)[0], n, STAMPS.length), def.icon, gift && res.rewards.length === 0 ? tr().goal.toGift(b.rewardNames[gift.id], gift.at - n) : '');
     chip.el.classList.remove('bump');
     void chip.el.offsetWidth;
     chip.el.classList.add('bump');
@@ -130,7 +158,7 @@ export function createStampBook(root: HTMLElement, corner: HTMLElement, opts: St
     pop(game.particles, game.rng, 'star', PALETTE.fxStar, p.x, p.y, p.lift + BALANCE.player.hopArc * MATH.two);
     if (res.rewards.length > 0) {
       game.look = lookOf(state);
-      for (const r of res.rewards) toasts.stamp(b.unlocked(b.rewardNames[r]));
+      for (const r of REWARDS) if (res.rewards.includes(r.id)) toasts.stamp(b.unlocked(b.rewardNames[r.id]), r.icon, b.giftOn);
       pop(game.particles, game.rng, 'confetti', PALETTE.fxConfetti, p.x, p.y, p.lift);
     }
     if (res.completed) {
@@ -142,10 +170,35 @@ export function createStampBook(root: HTMLElement, corner: HTMLElement, opts: St
     }
   };
 
+  const dailyNow = (id: StampId): void => {
+    if (rollDay(daily, dayKey(opts.today()))) left = dailyLeft(daily);
+    const res = feedDaily(daily, id);
+    if (!res) return;
+    left = dailyLeft(daily);
+    saveDaily();
+    if (!res.completed) return;
+    const b = tr().book;
+    opts.sfx('dawn');
+    toasts.stamp(b.todayDone, '🎆', b.todayDays(daily.days));
+    queueFinale(game.fireworks, DAILY.shells);
+    pop(game.particles, game.rng, 'confetti', PALETTE.fxConfetti, game.player.x, game.player.y, game.player.lift);
+  };
+
   return {
     panel,
     onEvent(e) {
-      for (const id of stampsFor(e)) stampNow(id);
+      for (const id of stampsFor(e)) {
+        stampNow(id);
+        dailyNow(id);
+      }
+    },
+    got: () => state.got,
+    daily: () => ({ left, total }),
+    titleNote() {
+      if (state.got.size === 0) return '';
+      const b = tr().book;
+      const icons = left.map((id) => defOf(id)?.icon ?? '').join(' ');
+      return left.length > 0 ? b.titleToday(icons, state.got.size, STAMPS.length) : b.titleDone(state.got.size, STAMPS.length);
     },
     update(g) {
       if (state.got.has('parade') || g.titleZoom > 0) return;

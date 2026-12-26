@@ -10,7 +10,7 @@ export interface TitleScreen {
 }
 
 /** onStart 는 시작 버튼(또는 Enter/Space)을 눌렀을 때 한 번 불린다 */
-export function createTitle(root: HTMLElement, touch: boolean, onStart: () => void): TitleScreen {
+export function createTitle(root: HTMLElement, touch: boolean, note: () => string, onStart: () => void): TitleScreen {
   let open = true;
   document.body.classList.add('title-open');
   const el = document.createElement('div');
@@ -40,7 +40,9 @@ export function createTitle(root: HTMLElement, touch: boolean, onStart: () => vo
   };
   const btn = createButton(bottom, '', { onTap: go });
   btn.el.classList.add('title-start');
-  bottom.append(hint);
+  const news = document.createElement('div');
+  news.className = 'title-news';
+  bottom.append(news, hint);
   el.append(bottom);
   root.appendChild(el);
   onLang(() => {
@@ -48,6 +50,8 @@ export function createTitle(root: HTMLElement, touch: boolean, onStart: () => vo
     name.textContent = t.name;
     sub.textContent = t.sub;
     btn.setLabel(t.start);
+    news.textContent = note();
+    news.hidden = news.textContent.length === 0;
     hint.textContent = touch ? t.hintTouch : t.hintKey;
   });
 

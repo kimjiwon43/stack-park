@@ -107,7 +107,7 @@ export function zombieInteract(g: Game): boolean {
   const mode = z.flow.mode;
   if (mode === 'off') return false;
   if (mode === 'dawn') {
-    if (dismissCard(z.flow)) returnToDay(g);
+    leaveDawn(g);
     return true;
   }
   if (z.ult.active || z.fighter.faintT > 0) return true;
@@ -225,6 +225,19 @@ export function startZombieNow(g: Game): void {
   while (g.cycle.phase !== 'night') g.events.push({ type: 'phase', phase: skipPhase(g.cycle) });
   g.zombie.flow.enabled = true;
   zombieToggle(g.zombie, makeCtx(g), g.cycle.phase, g.netOn);
+}
+
+/** 결과 카드의 「낮으로」: 카드가 다 뜬 뒤에만 */
+export function leaveDawn(g: Game): void {
+  if (dismissCard(g.zombie.flow)) returnToDay(g);
+}
+
+/** 결과 카드의 「한 번 더」: 낮을 거치지 않고 바로 새 판 */
+export function retryZombie(g: Game): boolean {
+  if (g.netOn || !dismissCard(g.zombie.flow)) return false;
+  endRun(g.zombie);
+  startZombieNow(g);
+  return true;
 }
 
 /** 소동 중에도 평소처럼 걸어 다닐 방문객 목록(겁먹은 방문객은 따로 움직인다) */

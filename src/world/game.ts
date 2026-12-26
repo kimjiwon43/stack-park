@@ -262,8 +262,6 @@ export interface Game {
   menuIndex: Record<string, number>;
   /** 먹는 동안 하트 팝 타이머 */
   eatPopT: number;
-  /** 시작할 때 공원 전체를 보여 주는 연출 경과(초) */
-  introT: number;
   /** 온라인으로 같이 놀고 있는 다른 사람들 */
   remotes: RemotePlayer[];
   /** 온라인 서버에 붙어 있는지 */
@@ -309,6 +307,9 @@ for (const s of FOOD_SPOTS) if (s.kind === 'truck') for (const m of s.menu ?? []
 
 const cfgOf = (ride: RideState): RideDef => BALANCE.rides[ride.kind];
 
+/** 손에 푸드트럭 음식을 들고 있는가 */
+export const holdsSnack = (g: Game): boolean => g.player.held.some((h) => HAND_FOOD.has(h as ModelId));
+
 export function createGame(): Game {
   const rng = createRng();
   const sp = LAYOUT.spawn;
@@ -338,7 +339,7 @@ export function createGame(): Game {
     timeSec: 0,
     cycle: createDayCycle(),
     light: createLight('day'),
-    camera: { ...createCamera(BALANCE.camera.introX, BALANCE.camera.introY), zoom: BALANCE.camera.introZoom },
+    camera: { ...createCamera(sp.x, sp.y), zoom: BALANCE.camera.startZoom },
     player: { x: sp.x, y: sp.y, yaw: sp.yaw, lift: 0, vz: 0, jumpsLeft: BALANCE.player.maxJumps, bob: 0, moving: false, squashT: 0, held: [], spin: 0, fromX: sp.x, fromY: sp.y, seatRel: 0 },
     mode: walking(),
     rides,
@@ -361,7 +362,6 @@ export function createGame(): Game {
     lastRide: 'carousel',
     fireworks: createFireworks(),
     bumper: { npc: [], hits: 0, taken: 0, vx: 0, vy: 0, live: false },
-    introT: 0,
     remotes: [],
     netOn: false,
     invite: null,
@@ -1215,9 +1215,15 @@ function handleFood(g: Game, spotId: string): void {
     const menu = spot.menu ?? [];
     const mi = g.menuIndex[spot.id] ?? 0;
     const item = menu[mi % Math.max(1, menu.length)];
-    if (!item || p.held.length >= BALANCE.player.heldMax) {
-      if (item) g.events.push({ type: 'notice', text: tr().notice.handsFullFood });
-      return;
+    if (!item) return;
+    if (p.held.length >= BALANCE.player.heldMax) {
+      // 풍선·솜사탕만 들고 있으면 먹어서 비울 방법이 없다. 하나를 놓아 주고 산다
+      const toy = p.held.findIndex((h) => !HAND_FOOD.has(h as ModelId));
+      if (toy < 0) {
+        g.events.push({ type: 'notice', text: tr().notice.handsFullFood });
+        return;
+      }
+      p.held.splice(toy, 1);
     }
     g.menuIndex[spot.id] = (mi + 1) % menu.length;
     p.held.push(item.model);
@@ -1721,8 +1727,16 @@ export function beginTitleScene(g: Game, zoom: number): void {
   g.titleZoom = zoom;
   pickPhase(g, 'night');
 }
+/** 세로로 긴 화면에서 더 당기는 배율(보통 화면은 1) */
+function tallGain(g: Game, max: number): number {
+  const C = BALANCE.camera;
+  return clamp(g.view.h / (BALANCE.view.targetH * C.tallFrom), 1, max);
+}
+
 export function endTitleScene(g: Game): void {
   g.titleZoom = 0;
+  // 시작하자마자 내 캐릭터가 화면 한가운데 있어야 한다. 느린 기기에서도 같도록 시간에 기대지 않고 바로 옮긴다
+  g.camera = { ...createCamera(g.player.x, g.player.y), zoom: BALANCE.camera.startZoom * tallGain(g, BALANCE.camera.tallGain) };
   pickPhase(g, 'day');
   g.parade = createParade(PARK.paradePath);
   g.paradeMembers = [];
@@ -1853,15 +1867,6 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
           ? { kind: g.nearest.kind }
           : null;
 
-  // 시작 연출: 공원 전체를 보여 주다가, 움직이거나 뭔가 타면 끝난다
-  if (g.introT < BALANCE.camera.introSec) {
-    if (g.mode.kind !== 'walking' || intent.moveX !== 0 || intent.moveY !== 0 || intent.rotate !== 0 || intent.interact) {
-      g.introT = BALANCE.camera.introSec;
-    } else {
-      g.introT += dt;
-    }
-  }
-
   // 전체 보기 토글(F)
   if (intent.overview) g.overview = !g.overview;
 
@@ -1871,12 +1876,8 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
   const b = LAYOUT.bounds;
   const pad = BALANCE.camera.edgePad;
   let spin = 0;
-  let zoom: number = BALANCE.camera.playerZoom;
-  if (g.introT < BALANCE.camera.introSec) {
-    fx = BALANCE.camera.introX;
-    fy = BALANCE.camera.introY;
-    zoom = BALANCE.camera.introZoom;
-  }
+  const calm = g.mode.kind !== 'riding' && !zombieOn(g);
+  let zoom: number = BALANCE.camera.playerZoom * tallGain(g, calm ? BALANCE.camera.tallGain : BALANCE.camera.tallGainWide);
   if (g.mode.kind === 'riding') {
     const ride = rideById(g, g.mode.rideId);
     const cfg = ride ? cfgOf(ride) : null;
@@ -1887,7 +1888,7 @@ export function updateGame(g: Game, dt: number, intent: Intent): void {
         fy = ride.y;
       }
       // 탈 때는 더 가까이 당겨서 본다
-      zoom = cfg.zoom * BALANCE.camera.rideZoomGain;
+      zoom = cfg.zoom * BALANCE.camera.rideZoomGain * tallGain(g, BALANCE.camera.tallGainWide);
       if (g.mode.phase === 'riding') spin = cfg.cameraSpin;
     }
   }

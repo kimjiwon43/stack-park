@@ -2,7 +2,7 @@
 // 완료 조건은 게임 이벤트(GameEvent['type']) 또는 이동 거리·탭이다. 수치는 balance.ts 의 tutorial 절, 글은 i18n 의 tutorial.steps.
 import type { GameEvent } from '../world/game';
 
-export type TutorialStepId = 'move' | 'phase' | 'board' | 'partyJoin' | 'partyBoard' | 'extras';
+export type TutorialStepId = 'move' | 'phase' | 'board' | 'extras';
 
 /** event: 그 이벤트가 오면 완료 / move: BALANCE.tutorial.moveDistance 만큼 걸으면 완료 / tap: 안내를 눌러 닫으면 완료 */
 export type TutorialDone = { readonly kind: 'event'; readonly event: GameEvent['type'] } | { readonly kind: 'move' } | { readonly kind: 'tap' };
@@ -27,7 +27,6 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   // 걸은 다음 바로 타게 한다: 시간대부터 안내하면 먼저 타 버린 사람에게 타기를 또 시킨다
   { id: 'board', done: { kind: 'event', event: 'board' }, guide: true, focus: { desktop: '#prompt', touch: '.pad-btn[data-k="act"]' } },
   { id: 'phase', done: { kind: 'event', event: 'phase' }, focus: { desktop: '#tsel .pad-btn', touch: '#tsel .pad-btn' } },
-  { id: 'partyJoin', done: { kind: 'event', event: 'partyJoin' }, focus: { desktop: null, touch: '.pad-btn[data-k="invite"]' } },
-  { id: 'partyBoard', done: { kind: 'event', event: 'partyBoard' }, guide: true, focus: { desktop: '#prompt', touch: '.pad-btn[data-k="act"]' } },
-  { id: 'extras', done: { kind: 'tap' }, focus: { desktop: '#stampChip', touch: '#stampChip' } },
+  // 같이 타기는 「다음 할 일」(systems/goal.ts)이 이어서 권한다. 여기서는 짧게 끝내고 놀게 한다
+  { id: 'extras', done: { kind: 'tap' }, focus: { desktop: '#stampChip, #zstart', touch: '#stampChip, #zstart' } },
 ];

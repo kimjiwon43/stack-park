@@ -25,6 +25,7 @@ Vite + TypeScript(strict) + **Canvas 2D 직접**(엔진 없음). 명령: `npm ru
 ## 언어·스탬프북·설정
 - 화면 글은 `src/i18n/ko.ts`·`en.ts` 에만 둔다. `tests/unit/i18n.test.ts` 가 영어 표와 `src` 문자열의 한글을 막는다.
 - 스탬프: 표 `config/stamps.ts`, 규칙 `systems/stamps.ts`(게임 이벤트 → 도장), 화면 `ui/stampBook.ts`. 저장 키 `stack-park.stamps`(v1). 퍼레이드만 거리 검사로 찍는다.
+- 다음 할 일은 `systems/goal.ts`(고르기)와 `ui/goal.ts`(띠·화살표), 날마다 바뀌는 할 일은 `systems/daily.ts`, 소동 최고 기록은 `systems/zombieRecord.ts`. 수치는 `config/goal.ts`.
 - 설정(소리·언어·튜토리얼)은 `ui/settings.ts`. 창이 열리면 게임이 멈춘다(온라인 제외).
 - 주소: `?lang=ko|en`.
 - 익명 플레이 지표: `metrics.js`(studio/metrics 의 복사본, 고치지 않음), 연결은 `metricsLink.ts`. 놀이기구 한 번과 한밤의 소동 한 번이 각각 한 판이다. `boot.ts` 의 `key` 가 비면 보내지 않는다. `npm run metrics` 는 스튜디오 폴더 안에서만 돈다.

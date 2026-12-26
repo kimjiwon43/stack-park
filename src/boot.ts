@@ -11,8 +11,9 @@ import { createEventBus } from './systems/eventBus';
 import { createChat } from './ui/chat';
 import { bindHold } from './ui/Button';
 import { createTimeSelect } from './ui/timeSelect';
+import { createGoalBar } from './ui/goal';
 import { createHud } from './ui/hud';
-import { noIntent } from './systems/intent';
+import { heldOnly, noIntent } from './systems/intent';
 import { createInput } from './ui/input';
 import { createTitle } from './ui/title';
 import { createTutorial } from './ui/tutorial';
@@ -41,7 +42,6 @@ export function boot(): void {
   const shotParam = new URLSearchParams(window.location.search).get('shot');
   let shotPhase: Phase | undefined = shotParam === 'day' || shotParam === 'dusk' || shotParam === 'night' ? shotParam : undefined;
   if (shotPhase) {
-    game.introT = BALANCE.camera.introSec;
     game.player.x = BALANCE.camera.overviewX;
     game.player.y = BALANCE.camera.overviewY;
     document.body.classList.add('shot');
@@ -60,20 +60,20 @@ export function boot(): void {
   const timeSel = createTimeSelect(app);
   const promptEl = document.getElementById('prompt');
   if (touch && promptEl) touch.attachPrompt(promptEl);
-  const clock = createClock();
+  const clock = createClock(BALANCE.clock.maxFrameMs);
   // 이벤트는 한 곳(bus)으로 모은다. 오디오 등은 bus.on(...) 으로 붙인다.
   const bus = createEventBus<GameEvent>();
   bus.on('*', (e) => hud.onEvent(e));
   const audio = createAudio();
   // 익명 플레이 지표: key 가 비어 있으면 아무것도 보내지 않는다. 촬영·디버그로 연 판은 세지 않는다
-  const metrics = createMetrics({ game: 'stack-park', key: 'G-YJ2WB3Q6NX', version: '3', lang, muted: () => query.has('shot') || query.has('debug') });
+  const metrics = createMetrics({ game: 'stack-park', key: 'G-YJ2WB3Q6NX', version: '4', lang, muted: () => query.has('shot') || query.has('debug') });
   const metricsFrame = linkMetrics(metrics, bus, game);
   // 튜토리얼: 이벤트로 완료를 판정한다. 시작은 「시작하기」 이후(또는 ?notitle 이면 바로)
   const tutorial = createTutorial(app, { touch: touch !== null, onClick: () => audio.sfx('interact'), onStep: (step, result) => metrics.log('tutorial', { step, result }) });
   bus.on('*', (e) => tutorial.onEvent(e));
   const audioFrame = linkAudio(audio, bus, game, window);
   const net = connectOnline(game, bus, chat);
-  const book = createStampBook(app, corner, { game, toasts, sfx: (k) => audio.sfx(k) });
+  const book = createStampBook(app, corner, { game, toasts, sfx: (k) => audio.sfx(k), today: () => new Date() });
   bus.on('*', (e) => book.onEvent(e));
   const settings = createSettings(app, corner, {
     muted: () => audio.isMuted(),
@@ -86,6 +86,7 @@ export function boot(): void {
       audio.sfx('uiTap');
     },
   });
+  const goalBar = createGoalBar(app, { book, click: () => audio.sfx('uiTap') });
   let mouseFire = false;
   bindHold(canvas, (held) => {
     if (held) audio.unlock();
@@ -104,7 +105,7 @@ export function boot(): void {
 
   // 시작 화면: 「시작하기」를 누르기 전에는 시간·입력이 멈춘다(?shot= 캡처에서는 건너뜀)
   const search = new URLSearchParams(window.location.search);
-  const title = shotPhase || search.has('notitle') ? null : createTitle(app, touch !== null, () => {
+  const title = shotPhase || search.has('notitle') ? null : createTitle(app, touch !== null, book.titleNote, () => {
         audio.unlock();
         endTitleScene(game);
         tutorial.begin();
@@ -147,17 +148,24 @@ export function boot(): void {
     const picked = timeSel.take() ?? shotPhase;
     shotPhase = undefined;
     const titleOpen = title?.isOpen() ?? false;
-    if (titleOpen) game.introT = 0;
     const live = titleOpen ? noIntent() : merged;
     const raw = picked ? { ...live, phase: picked } : live;
     timeSel.update(game.cycle.phase, game.zombie.flow.mode !== 'off');
     if (!held) {
-      updateGame(game, dtSec, mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw);
+      const step = BALANCE.clock.maxDeltaMs * BALANCE.time.msToSec;
+      let intent = mouseFire && !chat.isOpen() ? { ...raw, fire: true } : raw;
+      let left = dtSec;
+      // 긴 프레임은 나눠서 계산한다. 한 번 누른 입력은 첫 조각에만 넣는다
+      do {
+        updateGame(game, Math.min(left, step), intent);
+        intent = heldOnly(intent);
+        left -= step;
+      } while (left > 0);
       tutorial.update(game, dtSec);
       book.update(game);
     }
     settings.update();
-    toasts.update(Math.min(rawMs, BALANCE.clock.maxDeltaMs) * BALANCE.time.msToSec);
+    toasts.update(Math.min(rawMs, BALANCE.clock.maxFrameMs) * BALANCE.time.msToSec);
     net.update(dtSec);
     if (adGate.step(game.zombie.flow.mode, Date.now())) {
       void window.oneStoreAd?.().then((ok) => {
@@ -175,6 +183,7 @@ export function boot(): void {
     audio.update();
     renderer.render(game);
     hud.update(game, renderer);
+    goalBar.update(game, renderer, !titleOpen && !shotParam && !tutorial.guiding(), tutorial.target());
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

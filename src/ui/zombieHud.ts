@@ -8,7 +8,9 @@ import { waveAt } from '../systems/zombieMode';
 import { readyCount } from '../systems/zombieUlt';
 import { savedCount, scaredTotal } from '../systems/zombieVisitors';
 import type { Game, GameEvent } from '../world/game';
-import { SHELTERS, startZombieNow } from '../world/zombieWorld';
+import { SHELTERS, leaveDawn, retryZombie, startZombieNow } from '../world/zombieWorld';
+import { MAYHEM_BEST } from '../config/goal';
+import { parseRecord, recordRun, serializeRecord, type RecordResult } from '../systems/zombieRecord';
 import { createButton } from './Button';
 
 const Z = BALANCE.zombie;
@@ -90,6 +92,28 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
   hint.hidden = true;
   const card = div('zcard');
   card.hidden = true;
+  const cardText = div('zcardText');
+  const cardRow = div('zcardRow');
+  cardRow.hidden = true;
+  card.append(cardText, cardRow);
+  const storage = typeof localStorage === 'undefined' ? null : localStorage;
+  const best = parseRecord(storage?.getItem(MAYHEM_BEST.key) ?? null);
+  /** 이번 판의 기록(카드가 뜰 때 한 번만 센다) */
+  let recorded: RecordResult | null = null;
+  const again = (): void => {
+    if (latestGame) retryZombie(latestGame);
+  };
+  const againBtn = createButton(cardRow, '', { onTap: again }, 'small');
+  againBtn.el.classList.add('zagain');
+  const dayBtn = createButton(cardRow, '', { onTap: () => latestGame && leaveDawn(latestGame) }, 'small');
+  onLang(() => {
+    const keysOn = !document.body.classList.contains('touch');
+    againBtn.setLabel(`${tr().zombie.cardAgain}${keysOn ? ' (R)' : ''}`);
+    dayBtn.setLabel(`${tr().zombie.cardDay}${keysOn ? ' (Space)' : ''}`);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyR' && !e.repeat && !(e.target instanceof HTMLInputElement)) again();
+  });
   const flash = div('zflash');
   const feverEdge = div('zfever');
   const bubbles = div('zbubbles');
@@ -141,7 +165,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
     onEvent(e) {
       if (e.type === 'purify') {
         const pts = e.pts ?? Z.score.purify;
-        pushPopup(e.x, e.y, `+${pts}`, 'pts');
+        if (pts > 0) pushPopup(e.x, e.y, `+${pts}`, 'pts');
       } else if (e.type === 'crit') {
         pushPopup(e.x, e.y, '★ CRIT!', 'crit');
       } else if (e.type === 'pickup' && e.x !== undefined && e.y !== undefined) {
@@ -176,7 +200,8 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       const mode = z.flow.mode;
       const on = mode !== 'off';
       if (!on) gaugeHidden = false;
-      hud.hidden = !on || gaugeHidden;
+      // 결과 카드가 뜨면 게이지는 비켜 준다(낮은 화면에서 겹친다)
+      hud.hidden = !on || gaugeHidden || (mode === 'dawn' && z.flow.t >= Z.dawn.cardAfterSec);
       startBtn.setHidden(g.netOn);
       startBtn.setLabel(!on ? tr().zombie.start : gaugeHidden ? tr().zombie.showGauge : tr().zombie.hideGauge);
       if (!on) hint.hidden = true;
@@ -205,6 +230,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
         bossWrap.hidden = true;
         card.hidden = true;
         cardSig = '';
+        recorded = null;
         for (const b of pool) b.hidden = true;
         return;
       }
@@ -247,7 +273,7 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       }
 
       // 콤보 / 피버 배지
-      const cTxt = f.feverT > 0 ? Zt.comboFever(z.stats.combo) : z.stats.combo > 1 ? Zt.combo(z.stats.combo) : '';
+      const cTxt = mode === 'dawn' ? '' : f.feverT > 0 ? Zt.comboFever(z.stats.combo) : z.stats.combo > 1 ? Zt.combo(z.stats.combo) : '';
       if (cTxt !== comboSig) {
         comboSig = cTxt;
         combo.textContent = cTxt;
@@ -267,16 +293,23 @@ export function createZombieHud(app: HTMLElement): ZombieHud {
       if (mode === 'dawn' && z.result && z.flow.t >= Z.dawn.cardAfterSec) {
         const res = z.result;
         const stars = Array.from({ length: Z.result.starAt.length + 1 }, (_, i) => `<span class="${i < res.stars ? 'on' : ''}">★</span>`).join('');
-        const dismiss = z.flow.t >= Z.dawn.cardMinSec ? (touch ? Zt.cardBackTouch : Zt.cardBack) : '';
-        ct = `<b>${Zt.cardTitle}</b><div class="zstars">${stars}</div><div>${Zt.cardStats(res.saved, res.total, res.purified, res.faints, res.bossDown)}</div><small>${dismiss}</small>`;
+        if (!recorded) {
+          recorded = recordRun(best, z.stats.score);
+          storage?.setItem(MAYHEM_BEST.key, serializeRecord(best));
+        }
+        const pts = recorded.score.toLocaleString();
+        const scoreLine = recorded.isFirst ? Zt.cardFirst(pts) : recorded.isNew ? Zt.cardNew(pts) : Zt.cardScore(pts, recorded.best.toLocaleString());
+        ct = `<b>${Zt.cardTitle}</b><div class="zstars">${stars}</div><div>${Zt.cardStats(res.saved, res.total, res.purified, res.faints, res.bossDown)}</div><div class="zscore${recorded.isNew ? ' new' : ''}">${scoreLine}</div>`;
       } else if (z.fighter.faintT > 0) {
         ct = `<b>${Zt.faintTitle}</b><div>${Zt.faintBody(Math.ceil(z.fighter.faintT))}</div>`;
       }
       if (ct !== cardSig) {
         cardSig = ct;
-        card.innerHTML = ct;
+        cardText.innerHTML = ct;
         card.hidden = ct.length === 0;
       }
+      if (mode !== 'dawn') recorded = null;
+      cardRow.hidden = mode !== 'dawn' || z.flow.t < Z.dawn.cardMinSec;
 
       // 대피소 말풍선: 숨은 방문객 수 / 달리는 방문객
       let n = 0;

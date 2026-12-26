@@ -5,6 +5,7 @@ import { BALANCE } from '../config/balance';
 import { TUTORIAL_STEPS, type TutorialStep, type TutorialStepId } from '../config/tutorial';
 import { onLang, tr } from '../i18n';
 import type { Game, GameEvent, RideState } from '../world/game';
+import { headingTo, type GoalPlace } from '../systems/goal';
 import { createButton, type PadButton } from './Button';
 
 // ── 상태 기계(DOM 없음) ──────────────────────────────
@@ -16,9 +17,11 @@ export interface TutorialRun {
   moved: number;
   /** 축하 문구가 남은 시간(초). 0 이하이면 끝 */
   celebrate: number;
+  /** 읽고 닫는 단계를 띄워 둔 시간(초) */
+  shown: number;
 }
 
-export const createRun = (): TutorialRun => ({ index: 0, moved: 0, celebrate: 0 });
+export const createRun = (): TutorialRun => ({ index: 0, moved: 0, celebrate: 0, shown: 0 });
 
 export const currentStep = (run: TutorialRun): TutorialStep | null => TUTORIAL_STEPS[run.index] ?? null;
 
@@ -28,6 +31,7 @@ export const runFinished = (run: TutorialRun): boolean => run.index >= TUTORIAL_
 const advance = (run: TutorialRun): void => {
   run.index += 1;
   run.moved = 0;
+  run.shown = 0;
   if (run.index >= TUTORIAL_STEPS.length) run.celebrate = BALANCE.tutorial.celebrateSec;
 };
 
@@ -55,6 +59,13 @@ export function feedTap(run: TutorialRun): boolean {
   if (!step || step.done.kind !== 'tap') return false;
   advance(run);
   return true;
+}
+
+/** 읽고 닫는 단계는 오래 두면 스스로 넘어간다 */
+export function feedWait(run: TutorialRun, dtSec: number): boolean {
+  if (currentStep(run)?.done.kind !== 'tap') return false;
+  run.shown += dtSec;
+  return run.shown >= BALANCE.tutorial.tapAutoSec && feedTap(run);
 }
 
 export function tickRun(run: TutorialRun, dtSec: number): void {
@@ -90,7 +101,7 @@ export function saveTutorialDone(): void {
 }
 
 /** 가장 가까운 놀이기구의 이름과 화면에서의 방향(라디안, 0 = 위, 시계 방향). 카메라가 돌아가 있으면 그만큼 되돌린다 */
-export function rideGuide(px: number, py: number, yaw: number, rides: readonly Pick<RideState, 'kind' | 'x' | 'y'>[]): { label: string; rad: number } | null {
+export function rideGuide(px: number, py: number, yaw: number, rides: readonly Pick<RideState, 'kind' | 'x' | 'y'>[]): { label: string; rad: number; x: number; y: number } | null {
   let best: Pick<RideState, 'kind' | 'x' | 'y'> | null = null;
   let bestD = Infinity;
   for (const r of rides) {
@@ -101,7 +112,7 @@ export function rideGuide(px: number, py: number, yaw: number, rides: readonly P
     }
   }
   if (!best) return null;
-  return { label: tr().rides[best.kind], rad: Math.atan2(best.x - px, py - best.y) - yaw };
+  return { label: tr().rides[best.kind], rad: headingTo(px, py, yaw, best), x: best.x, y: best.y };
 }
 
 // ── DOM ────────────────────────────────────────────
@@ -117,6 +128,10 @@ export interface Tutorial {
   update(g: Game, dtSec: number): void;
   /** 안내가 진행 중인가 */
   active(): boolean;
+  /** 배우는 단계가 떠 있어 「다음 할 일」을 아직 숨겨야 하는가 */
+  guiding(): boolean;
+  /** 지금 가리키는 놀이기구 */
+  target(): GoalPlace | null;
 }
 
 export interface TutorialOptions {
@@ -156,6 +171,7 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
   let suppressed = false;
   let sig = '';
   let ringed: Element[] = [];
+  let lead: GoalPlace | null = null;
   let lastX = Number.NaN;
   let lastY = Number.NaN;
 
@@ -254,9 +270,12 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
         lastX = Number.NaN;
         render();
       }
+      lead = null;
       if (!run || suppressed) return;
+      step((r) => feedWait(r, dtSec));
       if (!Number.isNaN(lastX)) step((r) => feedMove(r, Math.hypot(g.player.x - lastX, g.player.y - lastY)));
       const near = currentStep(run)?.guide && g.mode.kind === 'walking' ? rideGuide(g.player.x, g.player.y, g.camera.yaw, g.rides) : null;
+      lead = near;
       guide.hidden = near === null;
       if (near) {
         arrow.style.transform = `rotate(${near.rad}rad)`;
@@ -270,6 +289,8 @@ export function createTutorial(root: HTMLElement, opts: TutorialOptions): Tutori
       }
     },
     active: () => run !== null && !suppressed,
+    guiding: () => run !== null && !suppressed && currentStep(run) !== null && currentStep(run)?.done.kind !== 'tap',
+    target: () => lead,
   };
   onLang(() => {
     skipBtn.setLabel(tr().tutorial.skip);

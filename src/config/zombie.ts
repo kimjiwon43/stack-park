@@ -145,7 +145,7 @@ export const ZOMBIE = {
   autoOpenDelaySec: 3,
   /** 퍼레이드가 끝나지 않아도 저녁이 시작된 뒤 이 시간이면 연다 */
   autoOpenFallbackSec: 240,
-  dawn: { sec: 6, cardAfterSec: 2.2, cardMinSec: 2.5, cardMaxSec: 16, purifyStaggerSec: 0.07 },
+  dawn: { sec: 6, cardAfterSec: 2.2, cardMinSec: 2.5, cardMaxSec: 40, purifyStaggerSec: 0.07 },
   /** 동시에 살아 있는 좀비 상한(성능). 정화 연출 중인 것은 풀 여유로 따로 센다 */
   maxAlive: 36,
   poolExtra: 20,

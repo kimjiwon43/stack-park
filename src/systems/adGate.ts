@@ -17,11 +17,12 @@ export function createAdGate(startMs: number): AdGate {
   let last = startMs;
   return {
     step(mode, nowMs) {
-      const ended = prev === 'dawn' && mode === 'off';
+      const ended = prev === 'dawn' && mode !== 'dawn';
       prev = mode;
       if (!ended) return false;
       nights += 1;
-      return nights >= AD_GATE.everyNights && nowMs - last >= AD_GATE.minGapMs;
+      // 「한 번 더」로 바로 새 판에 들어갔으면 세기만 하고 내지 않는다
+      return mode === 'off' && nights >= AD_GATE.everyNights && nowMs - last >= AD_GATE.minGapMs;
     },
     shown(nowMs) {
       nights = 0;

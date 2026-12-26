@@ -329,7 +329,8 @@ const softFalloff = (steps: number, power: number): readonly (readonly [number, 
   });
 
 export const BALANCE = {
-  clock: { maxDeltaMs: 50 }, // G-04: 탭 복귀 시 delta 폭증 방지
+  // G-04: 탭 복귀 시 delta 폭증 방지. 느린 기기의 긴 프레임은 maxFrameMs 까지 maxDeltaMs 씩 나눠 계산해 느린 화면(슬로모션)이 되지 않게 한다
+  clock: { maxDeltaMs: 50, maxFrameMs: 200 },
   /** 한밤의 소동(ZOMBIE.md) — 표는 config/zombie.ts */
   zombie: ZOMBIE,
   time: { msToSec: 0.001 },
@@ -368,6 +369,8 @@ export const BALANCE = {
     moveJumpMax: 30,
     /** 마지막 「튜토리얼 끝!」 축하를 보여 주는 시간(초) */
     celebrateSec: 2.4,
+    /** 읽고 닫는 단계는 누르지 않아도 이만큼 지나면 넘어간다(초) */
+    tapAutoSec: 14,
   },
 
   touch: {
@@ -492,11 +495,13 @@ export const BALANCE = {
     overviewZoom: 0.34,
     overviewX: 500,
     overviewY: 470,
-    /** 시작할 때 공원 전체를 보여 주는 배율·중심·시간 */
-    introZoom: 0.24,
-    introX: 500,
-    introY: 530,
-    introSec: 5,
+    /** 시작을 누른 순간의 배율: 처음부터 내 캐릭터가 보이고, 여기서 playerZoom 까지 살짝 다가간다 */
+    startZoom: 0.95,
+    /** 세로로 긴 화면(휴대폰 세로)은 캐릭터가 너무 작아져서 더 당긴다: 화면 높이가 기준의 tallFrom 배를 넘는 만큼, 최대 배율 */
+    tallFrom: 2,
+    tallGain: 1.55,
+    /** 탈 때·소동 중에는 둘레가 보여야 하므로 덜 당긴다 */
+    tallGainWide: 1.2,
     /** 시작 화면 퍼레이드 연출: 비출 앞쪽 멤버 수, 멤버가 없을 때 중심, 출발 대기(초) */
     titleMembers: 3,
     titleX: 500,

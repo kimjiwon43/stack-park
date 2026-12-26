@@ -32,6 +32,9 @@ export interface Intent {
   fire?: boolean;
 }
 
+/** 누르고 있는 입력만 남긴다(한 프레임을 나눠 계산할 때 둘째 조각부터) */
+export const heldOnly = (i: Intent): Intent => ({ ...noIntent(), moveX: i.moveX, moveY: i.moveY, rotate: i.rotate, ...(i.fire ? { fire: true } : {}) });
+
 export const noIntent = (): Intent => ({
   moveX: 0,
   moveY: 0,
