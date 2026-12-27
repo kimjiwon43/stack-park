@@ -6,6 +6,8 @@
     <title>놀이공원</title>
     <link rel="icon" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#18394d" />
     <meta name="description" content="줄 서지 않는 복셀 놀이공원. 놀이기구 15가지, 퍼레이드와 불꽃놀이, 그리고 한밤의 좀비 인형." />
     <meta property="og:title" content="놀이공원 · Amusement Park" />
     <meta property="og:description" content="산책도 좋고, 한밤엔 좀비 게임도 할 수 있는 작은 놀이공원" />
@@ -52,5 +54,12 @@
       <div id="banner" hidden></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>

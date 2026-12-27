@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "스택 파크 - 픽셀 놀이공원 산책",
+  "short_name": "스택 파크",
+  "description": "줄 서지 않는 복셀 놀이공원. 놀이기구 15가지, 퍼레이드와 불꽃놀이, 그리고 한밤의 좀비 인형.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fffdf3",
+  "theme_color": "#18394d",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
