@@ -8,7 +8,7 @@ export const en: Strings = {
     name: 'Amusement Park',
     sub: 'Stroll by day, fend off zombies at midnight!',
     start: 'Start',
-    hintTouch: 'Walk with the joystick, tap "Ride" to hop on',
+    hintTouch: 'Walk with the joystick or hold the screen, tap "Ride" to hop on',
     hintKey: 'WASD to walk · Space to ride',
   },
   phase: { day: 'Day', dusk: 'Sunset', night: 'Night' },
@@ -238,7 +238,7 @@ export const en: Strings = {
     finish: '🎉 Tutorial done! The park is yours',
     stepOf: (n, total) => `${n} / ${total}`,
     steps: {
-      move: { desktop: 'Walk with WASD or the arrow keys', touch: 'Push the joystick at the bottom left to walk' },
+      move: { desktop: 'Walk with WASD or the arrow keys', touch: 'Push the joystick, or hold the screen where you want to go' },
       phase: {
         desktop: 'Change the time with the Day / Sunset / Night buttons (or keys 1·2·3). Night brings a parade and fireworks',
         touch: 'Tap Day / Sunset / Night at the top. Night brings a parade and fireworks',

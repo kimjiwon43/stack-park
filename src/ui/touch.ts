@@ -1,4 +1,4 @@
-// 모바일 터치 조작: 왼쪽 조이스틱 + 오른쪽 엄지 자리 행동 버튼.
+// 모바일 터치 조작: 왼쪽 조이스틱(또는 가고 싶은 쪽 화면 누르기) + 오른쪽 엄지 자리 행동 버튼.
 // 키보드 입력(ui/input.ts)과 같은 Intent 모양을 만들어 게임은 입력 출처를 구분하지 않는다.
 import { BALANCE, MATH } from '../config/balance';
 import { onLang, tr } from '../i18n';
@@ -45,9 +45,23 @@ export function mergeIntent(a: Intent, b: Intent | null): Intent {
   };
 }
 
+/** 화면을 눌러 걷기: 누를 표면과, 그 위에서 캐릭터가 서 있는 화면 위치(CSS px) */
+export interface WalkSurface {
+  readonly el: HTMLElement;
+  origin(): { x: number; y: number };
+}
+
+/** 캐릭터에서 손가락 쪽을 가리키는 이동(길이 1). 캐릭터 바로 위를 누르면 멈춘다 */
+export function walkToward(origin: { x: number; y: number }, at: { x: number; y: number }): { x: number; y: number } {
+  const dx = at.x - origin.x;
+  const dy = at.y - origin.y;
+  const len = Math.hypot(dx, dy);
+  return len < BALANCE.touch.walkDeadPx ? { x: 0, y: 0 } : { x: dx / len, y: dy / len };
+}
+
 /** 모바일 게임 손맛: 왼쪽 아래 조이스틱(▲▼◀▶) + 오른쪽 아래 엄지 자리의 큰 행동 버튼(Space 대신)과 사격·대시.
  *  오른쪽 버튼은 엄지가 쉬는 모서리에서 부채꼴로 놓는다(CSS .pad-actions). 사격·대시는 한밤의 소동 중에만 보인다 */
-export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
+export function createTouch(root: HTMLElement, openChat: () => void, walk: WalkSurface): TouchPad {
   const t = BALANCE.touch;
   const pad = document.createElement('div');
   pad.id = 'pad';
@@ -111,6 +125,35 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
     },
   });
 
+  // 화면 누르기: 누르고 있는 동안 그쪽으로 걷는다. 조이스틱을 밀고 있으면 조이스틱이 우선
+  let finger: { x: number; y: number } | null = null;
+  let fingerDown = false;
+  let fingerAt = 0;
+  let tapTimer = 0;
+  const nearButton = (e: PointerEvent): boolean =>
+    [...actions.querySelectorAll('.pad-btn')].some((b) => {
+      const r = b.getBoundingClientRect();
+      const gap = t.walkButtonGapPx;
+      return r.width > 0 && e.clientX > r.left - gap && e.clientX < r.right + gap && e.clientY > r.top - gap && e.clientY < r.bottom + gap;
+    });
+  bindDrag(walk.el, {
+    accept: (e) => e.pointerType !== 'mouse' && !fingerDown && !nearButton(e),
+    onStart: (e) => {
+      window.clearTimeout(tapTimer);
+      fingerDown = true;
+      fingerAt = e.timeStamp;
+    },
+    onMove: (e) => (finger = { x: e.clientX, y: e.clientY }),
+    onEnd: (e) => {
+      fingerDown = false;
+      tapTimer = window.setTimeout(() => (finger = null), Math.max(0, fingerAt + t.walkTapMs - e.timeStamp));
+    },
+  });
+  const readMove = (): { x: number; y: number } => {
+    if (moveX !== 0 || moveY !== 0 || !finger) return { x: moveX, y: moveY };
+    return walkToward(walk.origin(), finger);
+  };
+
   const add = (key: 'act' | 'fire' | 'dash' | 'jump' | 'invite', opts: Parameters<typeof createButton>[2]): void => {
     const b = createButton(actions, '', opts);
     b.el.dataset.k = key;
@@ -149,7 +192,8 @@ export function createTouch(root: HTMLElement, openChat: () => void): TouchPad {
 
   return {
     read(): Intent {
-      const out: Intent = { ...noIntent(), moveX, moveY, interact, dash, jump, fire, invite, accept, decline, overview, noBounce: true };
+      const move = readMove();
+      const out: Intent = { ...noIntent(), moveX: move.x, moveY: move.y, interact, dash, jump, fire, invite, accept, decline, overview, noBounce: true };
       interact = false;
       dash = false;
       jump = false;

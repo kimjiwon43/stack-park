@@ -59,7 +59,7 @@ export const ko = {
     name: '놀이공원',
     sub: '산책도 좋고, 한밤엔 좀비 게임도!',
     start: '시작하기',
-    hintTouch: '조이스틱으로 걷고 「타기」로 놀이기구를 타요',
+    hintTouch: '조이스틱이나 화면을 눌러 걷고 「타기」로 놀이기구를 타요',
     hintKey: 'WASD 걷기 · Space 타기/받기',
   },
   phase: { day: '낮', dusk: '노을', night: '저녁' },
@@ -264,7 +264,7 @@ export const ko = {
     finish: '🎉 튜토리얼 끝! 이제 마음껏 놀아 보세요',
     stepOf: (n: number, total: number): string => `${n} / ${total}`,
     steps: {
-      move: { desktop: 'WASD 또는 방향키로 걸어 보세요', touch: '왼쪽 아래 조이스틱을 밀어 걸어 보세요' },
+      move: { desktop: 'WASD 또는 방향키로 걸어 보세요', touch: '조이스틱을 밀거나, 가고 싶은 쪽 화면을 꾹 눌러 걸어 보세요' },
       phase: {
         desktop: '위쪽 「오전·노을·저녁」 버튼(또는 1·2·3 키)으로 시간대를 바꿔 보세요. 저녁엔 퍼레이드와 불꽃놀이가 열려요',
         touch: '위쪽 「오전·노을·저녁」 버튼을 눌러 보세요. 저녁엔 퍼레이드와 불꽃놀이가 열려요',
