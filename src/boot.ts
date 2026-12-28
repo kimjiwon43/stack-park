@@ -50,7 +50,7 @@ export function boot(): void {
   const input = createInput(window, chat.isOpen);
   // 모바일: 조이스틱 + 행동 버튼
   const app = document.getElementById('app') ?? document.body;
-  const touch = isTouchDevice() ? createTouch(app, () => chat.openInput()) : null;
+  const touch = isTouchDevice() ? createTouch(app, () => chat.openInput(), { el: canvas, origin: () => renderer.project(game, game.player.x, game.player.y, 0) }) : null;
   document.body.classList.toggle('touch', touch !== null);
   const toasts = createToasts(app);
   const hud = createHud(toasts);

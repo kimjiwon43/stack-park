@@ -9,6 +9,8 @@ export interface PadButton {
 }
 
 export interface DragHandlers {
+  /** false 를 돌려주면 이 누름은 받지 않는다 */
+  accept?: (e: PointerEvent) => boolean;
   onStart?: (e: PointerEvent) => void;
   onMove: (e: PointerEvent) => void;
   onEnd?: (e: PointerEvent) => void;
@@ -18,6 +20,7 @@ export interface DragHandlers {
 export function bindDrag(el: HTMLElement, h: DragHandlers): void {
   let pointer: number | null = null;
   el.addEventListener('pointerdown', (e) => {
+    if (h.accept && !h.accept(e)) return;
     e.preventDefault();
     pointer = e.pointerId;
     el.setPointerCapture(e.pointerId);
