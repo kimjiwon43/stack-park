@@ -15,3 +15,31 @@
   ov.querySelector('#tossExitNo').onclick = hide;
   ov.querySelector('#tossExitYes').onclick = () => { try { if (typeof state !== 'undefined' && state.save && typeof persist === 'function') persist(); } catch (e) { } dispatchEvent(new Event('toss-exit-yes')); };
 })();
+
+/* 새 창 대신 게임 안에서 개인정보 안내를 보여 준다 (토스는 밖으로 나가는 창을 허용하지 않는다) */
+(function () {
+  let box;
+  window.open = url => {
+    if (!/privacy\.html/.test(String(url)) || box) return null;
+    box = document.createElement('div');
+    box.id = 'tossPrivacy';
+    box.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    const shut = document.createElement('button');
+    shut.textContent = document.documentElement.lang === 'en' ? 'Close' : '닫기';
+    shut.style.cssText = 'align-self:flex-end;flex:none;margin:10px 14px;min-width:88px;min-height:44px;font:700 17px sans-serif;border:2px solid #4a3b47;border-radius:12px;background:#fff8e6;color:#4a3b47';
+    shut.onclick = () => { box.remove(); box = null; };
+    const page = document.createElement('div');
+    page.style.cssText = 'flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;user-select:text';
+    for (const k of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'keydown']) box.addEventListener(k, e => e.stopPropagation());
+    box.append(shut, page); document.body.append(box);
+    fetch('privacy.html').then(r => r.text()).then(t => {
+      const d = new DOMParser().parseFromString(t, 'text/html');
+      d.querySelectorAll('script').forEach(s => s.remove());
+      d.querySelectorAll('a[href]').forEach(a => { a.textContent += ' (' + a.getAttribute('href') + ')'; a.removeAttribute('href'); a.style.wordBreak = 'break-all'; });
+      const css = [...d.querySelectorAll('style')].map(s => s.textContent.replace(/(^|[},\s])(body|html|:root)(?=[\s,{])/g, '$1:host')).join('\n');
+      const root = page.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>' + css + '\n:host{display:block}main,.in{max-width:720px;margin:0 auto;padding:0 20px 30px}</style><div class="in">' + d.body.innerHTML + '</div>';
+    });
+    return null;
+  };
+})();
