@@ -1,0 +1,5 @@
+.gradle/
+build/
+www/
+*.apk
+*.aab

@@ -1,0 +1,6 @@
+<resources>
+    <string name="app">Amusement Park</string>
+    <string name="quit">Quit the game? Your progress is saved.</string>
+    <string name="stay">Keep playing</string>
+    <string name="leave">Quit</string>
+</resources>
